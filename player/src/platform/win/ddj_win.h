@@ -17,6 +17,6 @@ int midi_listen(const std::string& part, std::function<void(uint8_t, uint8_t, ui
 void midi_listen_end();
 void ddj_midi(uint8_t st, uint8_t d1, uint8_t d2);
 void ddj_sysex(const uint8_t* m, int n);
-bool ddj_report(const uint8_t r[64]);           // blockiert, bis der Bericht unterwegs ist
+bool ddj_report(const Bytes& r);                // blockiert, bis der Bericht unterwegs ist
 void ddj_close();
 void boost_thread(const char* task);            // „Pro Audio“ für zeitkritische Fäden

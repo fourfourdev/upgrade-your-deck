@@ -40,6 +40,7 @@ public:
     void load(int d, uint32_t id);
     void set_tempo(int d, float fader);
     void next_range(int d);
+    void reset_tempo(int d);                    // auf 0 %; der Fader greift erst wieder, wenn er dort vorbeikommt
     void hot(int d, int pad, bool down, bool shift);
     void op(int d, Deck::Op o, double val = 0) { deck[d]->send(o, val); }
     void sync(int d);
@@ -50,6 +51,7 @@ public:
     bool synced(int d) const { return sync_on_[d]; }
     double loop_beats(int d);                   // Länge des Loops in Schlägen, 0 = keiner
     void track_search(int d, int dir);          // -1: an den Anfang, dort noch einmal: voriger Track; +1: nächster aus der Playlist
+    void cue_call(int d, int dir);
     void fast_search(int d, int dir) { fast_[d] = dir; }            // gedrückt halten: schnell vor oder zurück
     double fx_bpm(double now);                  // Tempo, das für die Beat FX gilt
     void browse_key(Browse::Key k, int val);

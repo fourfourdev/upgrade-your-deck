@@ -1,5 +1,6 @@
 // Ablauf: Host 50 01 (alle 200 ms, auch später als Lebenszeichen) -> DDJ 11 02 -> Host 12 2A (Aufgabe) -> DDJ 13 2A (Lösung + Aufgabe)
 // -> Host 14 38 (Lösung) -> DDJ 15 02. Danach drei Nachrichten für die Anzeigen und die Abfrage aller Reglerstellungen.
+// Der DDJ-FLX10 stellt keine Aufgabe: Host 50 00 (alle 200 ms), einmal die Note 9F 70 00 (der DDJ meldet seine Einstellungen), dann dieselben Nachrichten.
 #include "handshake.h"
 #include <cstring>
 #include <random>
@@ -27,18 +28,27 @@ uint32_t fnv(const uint8_t* seed, int n, const uint8_t e[4])
 }
 }
 
+// Kopf des FLX10: Byte 6 und 7 sind 04 01 statt 02 00
+void Handshake::send(const uint8_t* m, int n)
+{
+    Bytes b(m, m + n);
+    if (flx_) { b[6] = 0x04; b[7] = 0x01; }
+    send_(b.data(), n);
+}
+
 void Handshake::enable()
 {
     uint8_t j[sizeof(JOG1)];
     memcpy(j, JOG1, sizeof(j));
     j[sizeof(j) - 1] = 0xF7;
-    send_(j, sizeof(j)); send_(JOG2, sizeof(JOG2)); send_(JOG3, sizeof(JOG3));
-    send_(ASK, sizeof(ASK));
+    send(j, sizeof(j)); send(JOG2, sizeof(JOG2)); send(JOG3, sizeof(JOG3));
+    send(ASK, sizeof(ASK));
     unlocked_ = true;
 }
 
 void Handshake::sysex(const uint8_t* m, int n)
 {
+    if (flx_) return;
     if (n == (int)sizeof(ANNOUNCE) && !memcmp(m, ANNOUNCE, n)) {
         static std::mt19937 rng{std::random_device{}()};
         Bytes b(CHAL, CHAL + sizeof(CHAL));
@@ -62,6 +72,15 @@ void Handshake::tick(double now)
     if (!start_) start_ = now;
     if (now - last_ < 0.2) return;
     last_ = now;
+    if (flx_) {
+        uint8_t alive[sizeof(PROBE)];
+        memcpy(alive, PROBE, sizeof alive);
+        alive[10] = 0;
+        send(alive, sizeof alive);
+        if (!hello_) { static const uint8_t N[] = {0x9F, 0x70, 0x00}; send_(N, 3); hello_ = true; }
+        else if (!unlocked_ && now - start_ > 0.9) enable();
+        return;
+    }
     send_(PROBE, sizeof(PROBE));
     if (!unlocked_ && now - start_ > 5) enable();       // meldet sich nicht: war schon freigeschaltet
 }

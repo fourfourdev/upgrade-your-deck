@@ -4,17 +4,18 @@
 #include <cstring>
 
 namespace jog {
-static Reports split(int deck, uint8_t type, const Bytes& d)
+static Reports split(int deck, uint8_t type, const Bytes& d, Model m)
 {
     Reports v;
-    size_t n = d.empty() ? 1 : (d.size() + 57) / 58;
+    const size_t size = m == Model::FLX10 ? 128 : 64, room = size - 6;
+    size_t n = d.empty() ? 1 : (d.size() + room - 1) / room;
     for (size_t i = 0; i < n; i++) {
-        Report r{};
+        Report r(size, 0);
         r[0] = (uint8_t)(deck << 4); r[1] = type;
         r[2] = (uint8_t)(i + 1); r[3] = (uint8_t)((i + 1) >> 8);
         r[4] = (uint8_t)n; r[5] = (uint8_t)(n >> 8);
-        size_t o = i * 58;
-        if (o < d.size()) memcpy(&r[6], &d[o], std::min<size_t>(58, d.size() - o));
+        size_t o = i * room;
+        if (o < d.size()) memcpy(&r[6], &d[o], std::min(room, d.size() - o));
         v.push_back(r);
     }
     return v;
@@ -22,7 +23,7 @@ static Reports split(int deck, uint8_t type, const Bytes& d)
 static void ms3(uint8_t* p, uint32_t ms) { p[0] = (uint8_t)ms; p[1] = (uint8_t)(ms >> 8); p[2] = (uint8_t)(ms >> 16 & 0x7F); }
 static void clock(uint8_t* p, uint32_t ms) { p[0] = (uint8_t)std::min(255u, ms / 60000); p[1] = (uint8_t)(ms / 1000 % 60); p[2] = (uint8_t)(ms % 1000); p[3] = (uint8_t)(ms % 1000 >> 8); }
 
-Reports wave(int deck, const Bytes& w)
+Reports wave(int deck, const Bytes& w, Model m)
 {
     static const uint8_t C[8][4] = {{0x77, 0x9d, 0x5f, 0xd7}, {0x97, 0x6c, 0x1f, 0x96}, {0x97, 0x6c, 0x1f, 0x96}, {0x95, 0x5c, 0x1c, 0x7e},
                                     {0x55, 0x0c, 0xdd, 0x15}, {0x77, 0x03, 0x9f, 0x0c}, {0x11, 0x0b, 0x17, 0x14}, {0x4e, 0x0a, 0x13, 0x13}};
@@ -41,35 +42,35 @@ Reports wave(int deck, const Bytes& w)
             o[5] = (uint8_t)std::max(1, f * 40 / mx);
         }
     }
-    return split(deck, 0x2C, d);
+    return split(deck, 0x2C, d, m);
 }
 
-Reports grid(int deck, const std::vector<Beat>& beats)
+Reports grid(int deck, const std::vector<Beat>& beats, Model m)
 {
-    if (beats.empty()) return split(deck, 0x2F, {});
+    if (beats.empty()) return split(deck, 0x2F, {}, m);
     size_t n = std::min<size_t>(beats.size(), 65535);
     Bytes d{(uint8_t)n, (uint8_t)(n >> 8)};
-    for (size_t i = 0; i < n; i++) { uint32_t m = beats[i].ms; d.insert(d.end(), {(uint8_t)beats[i].n, (uint8_t)m, (uint8_t)(m >> 8), (uint8_t)(m >> 16)}); }
-    return split(deck, 0x2F, d);
+    for (size_t i = 0; i < n; i++) { uint32_t t = beats[i].ms; d.insert(d.end(), {(uint8_t)beats[i].n, (uint8_t)t, (uint8_t)(t >> 8), (uint8_t)(t >> 16)}); }
+    return split(deck, 0x2F, d, m);
 }
 
-Reports cover(int deck, const Bytes& j)
+Reports cover(int deck, const Bytes& j, Model m)
 {
-    if (j.empty() || j.size() > 65535) return split(deck, 0x2B, {});
+    if (j.empty() || j.size() > 65535) return split(deck, 0x2B, {}, m);
     Bytes d{(uint8_t)j.size(), (uint8_t)(j.size() >> 8)};
     d.insert(d.end(), j.begin(), j.end());
-    return split(deck, 0x2B, d);
+    return split(deck, 0x2B, d, m);
 }
 
-Reports cues(int deck, uint32_t dur, const Hot hot[8])
+Reports cues(int deck, uint32_t dur, const Hot hot[8], Model m)
 {
     Bytes d(116, 0);
     if (dur) clock(&d[0], dur);
     for (int i = 0; i < 8; i++) if (hot[i].on) { d[4 + i * 6] = 1; d[5 + i * 6] = hot[i].color; clock(&d[6 + i * 6], hot[i].ms); }
-    return split(deck, 0x30, d);
+    return split(deck, 0x30, d, m);
 }
 
-Reports marks(int deck, uint32_t dur)
+Reports marks(int deck, uint32_t dur, Model m)
 {
     Bytes d;
     if (dur) {
@@ -79,12 +80,59 @@ Reports marks(int deck, uint32_t dur)
         d[4] = 0x0a;
         for (int i = 0; i < 10; i++) memcpy(&d[6 + i * 5], M, 5);
     }
-    return split(deck, 0x2D, d);
+    return split(deck, 0x2D, d, m);
 }
 
-Report live(int deck, const Live& s)
+// ---- Nur DDJ-FLX10 ----
+Reports big_cover(int deck, const Bytes& j)
 {
-    Report r{};
+    if (j.empty() || j.size() > 0xFFFFFF) return split(deck, 0x33, {}, Model::FLX10);
+    Bytes d{(uint8_t)j.size(), (uint8_t)(j.size() >> 8), (uint8_t)(j.size() >> 16)};
+    d.insert(d.end(), j.begin(), j.end());
+    return split(deck, 0x33, d, Model::FLX10);
+}
+Reports overview(int deck, const Bytes& w)
+{
+    Bytes d{0x80};
+    d.insert(d.end(), w.begin(), w.end());
+    return split(deck, 0x37, d, Model::FLX10);
+}
+Reports detail(int deck, const Bytes& w)
+{
+    const uint32_t n = (uint32_t)(std::min<size_t>(w.size() / 3, 65535 * 40));      // die Teile werden mit 16 Bit gezählt
+    Bytes d{(uint8_t)n, (uint8_t)(n >> 8), (uint8_t)(n >> 16), (uint8_t)(n >> 24)};
+    d.insert(d.end(), w.begin(), w.begin() + n * 3);
+    return split(deck, 0x38, d, Model::FLX10);
+}
+// Zeilen zu 32 Byte: Farbe, Text. Die erste ist die Überschrift. Im Mitschnitt war nur Pad A belegt, die Plätze der übrigen sind daraus geschlossen
+Reports pads(int deck, const Hot hot[8])
+{
+    Bytes d(366, 0);
+    memcpy(&d[1], "HOT CUE", 7);
+    for (int i = 0; i < 8; i++) if (hot[i].on) {
+        char t[24];
+        const int n = snprintf(t, sizeof t, "%c %02u:%02u", 'A' + i, (unsigned)std::min(99u, hot[i].ms / 60000), (unsigned)(hot[i].ms / 1000 % 60));
+        d[32 + i * 32] = hot[i].color;
+        memcpy(&d[33 + i * 32], t, n);
+    }
+    return split(deck, 0x39, d, Model::FLX10);
+}
+// 2E, 3B, 3C und 3E: Bedeutung offen, wie rekordbox
+Reports hello(int deck)
+{
+    const Model F = Model::FLX10;
+    const Hot none[8];
+    Reports v;
+    for (const Reports& r : {split(deck, 0x3E, {}, F), wave(deck, {}, F), grid(deck, {}, F), cues(deck, 0, none, F), marks(deck, 0, F), pads(deck, none), split(deck, 0x2E, {}, F),
+                             split(deck, 0x3B, Bytes(5 * 122, 0), F), split(deck, 0x3C, {0x09}, F), cover(deck, {}, F), big_cover(deck, {})})
+        v.insert(v.end(), r.begin(), r.end());
+    return v;
+}
+
+Report live(int deck, const Live& s, Model m)
+{
+    const bool flx = m == Model::FLX10;
+    Report r(flx ? 128 : 64, 0);
     r[0] = (uint8_t)(deck << 4); r[1] = 0x21;
     r[2] = (uint8_t)(0x18 | (s.paused_off_cue ? 2 : 0));
     r[3] = (uint8_t)(0x08 | (s.on_air ? 2 : 0) | (s.touched ? 0x10 : 0));
@@ -100,6 +148,18 @@ Report live(int deck, const Live& s)
     ms3(&r[28], s.out_ms);
     ms3(&r[31], s.cue_ms); ms3(&r[55], s.cue_ms);
     r[38] = (uint8_t)(o / 10); r[39] = (uint8_t)(o % 10 << 4);
+    if (flx) {                                  // was der DDJ-FLX10 anders bekommt
+        const int h = (int)lround(s.bpm * 100);
+        r[2] = 0;
+        r[3] = (uint8_t)(0x08 | (s.fader_up ? 2 : 0) | (s.touched ? 0x10 : 0));
+        r[4] = (uint8_t)(s.range << 4 | (s.master_tempo ? 4 : 0));
+        r[7] = deck & 1 ? 2 : 1;                // linke und rechte Seite
+        r[8] = 0x80;
+        if (s.master) r[9] &= (uint8_t)~2;
+        r[21] = (uint8_t)std::min(255, h / 100); r[22] = (uint8_t)(h / 10 % 10 << 4); r[49] = (uint8_t)(h % 10 << 4);
+        r[38] = r[39] = 0;
+        r[43] = r[44] = 0xFF;
+    }
     r[58] = s.loaded; r[60] = s.key; r[61] = (uint8_t)(0x0d + s.shift);
     return r;
 }

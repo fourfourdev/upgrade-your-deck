@@ -44,7 +44,7 @@ class Deck {
 public:
     explicit Deck(double rate);
     // ---- Bedienung ----
-    enum Op { LOAD, EJECT, PLAY, CUE_DOWN, CUE_UP, HOT_DOWN, HOT_UP, HOT_CLEAR, SEEK, STOP,
+    enum Op { LOAD, EJECT, PLAY, CUE_DOWN, CUE_UP, CUE_CALL, HOT_DOWN, HOT_UP, HOT_CLEAR, SEEK, STOP,
               LOOP_IN, LOOP_OUT, LOOP_BEATS, LOOP_EXIT, RELOOP, LOOP_HALF, LOOP_DOUBLE, BEAT_JUMP, NUDGE, SLIP, QUANTIZE, VINYL, REVERSE, SLIP_REVERSE, MASTER_TEMPO, KEY };
     void send(Op op, double val = 0, DeckTrack* t = nullptr);
     void collect();                             // vom Audiofaden abgelegte Tracks freigeben

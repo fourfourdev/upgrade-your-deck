@@ -10,8 +10,8 @@ struct DeckLeds {
     float level = 0;
     uint8_t pad[8] = {0};
 };
-struct FxLeds { bool on = false, autobpm = true; };
-enum class Show : uint8_t { ALWAYS, PLAY, CUE, LOADED, HEADPHONES, LOOP, LOOP_IN, LOOP_OUT, BEAT_LOOP, BEAT_LOOP_PAD, HOT_CUE, SHOWN, QUANTIZE, SLIP, SLIPPING, VINYL, REVERSE, SYNC, MASTER, MASTER_TEMPO, KEY_SYNC, LEVEL, LEVEL_ABOVE, FX_ON, FX_AUTO, FX_TAP };
+struct FxLeds { bool on = false, autobpm = true; int color = -1; };
+enum class Show : uint8_t { ALWAYS, PLAY, CUE, LOADED, HEADPHONES, LOOP, LOOP_IN, LOOP_OUT, BEAT_LOOP, BEAT_LOOP_PAD, HOT_CUE, SHOWN, QUANTIZE, SLIP, SLIPPING, VINYL, REVERSE, SYNC, MASTER, MASTER_TEMPO, KEY_SYNC, LEVEL, LEVEL_ABOVE, FX_ON, FX_AUTO, FX_TAP, COLOR_FX };
 struct Lamp {
     uint8_t st, num;
     Show show;

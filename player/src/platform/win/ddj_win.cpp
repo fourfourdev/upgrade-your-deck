@@ -136,16 +136,17 @@ void ddj_sysex(const uint8_t* m, int n)
     for (int i = 0; i < 200 && !(h.dwFlags & MHDR_DONE); i++) Sleep(1);
     midiOutUnprepareHeader(hout, &h, sizeof h);
 }
-bool ddj_report(const uint8_t r[64])
+bool ddj_report(const Bytes& r)
 {
     static OVERLAPPED o{};
     if (hid_w == INVALID_HANDLE_VALUE) return false;
     if (!o.hEvent) o.hEvent = CreateEventA(nullptr, TRUE, FALSE, nullptr);
-    uint8_t b[65] = {0};
-    memcpy(b + 1, r, 64);
+    uint8_t b[129] = {0};                       // davor die Berichtsnummer 0
+    if (r.size() >= sizeof b) return false;
+    memcpy(b + 1, r.data(), r.size());
     ResetEvent(o.hEvent);
     DWORD n = 0;
-    if (!WriteFile(hid_w, b, sizeof b, nullptr, &o) && GetLastError() != ERROR_IO_PENDING) return false;
+    if (!WriteFile(hid_w, b, (DWORD)r.size() + 1, nullptr, &o) && GetLastError() != ERROR_IO_PENDING) return false;
     if (WaitForSingleObject(o.hEvent, 200) != WAIT_OBJECT_0) { CancelIo(hid_w); GetOverlappedResult(hid_w, &o, &n, TRUE); return false; }
     return GetOverlappedResult(hid_w, &o, &n, FALSE) != 0;
 }

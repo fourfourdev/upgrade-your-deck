@@ -7,10 +7,12 @@
 #include <cstring>
 #include <thread>
 #include "../ddj/handshake.h"
+#include "../ddj/joginfo.h"
 #include "../ddj/leds.h"
 #include "../ddj/fxscreen.h"
 #include "../platform/win/asio_out.h"
 #include "../platform/win/ddj_win.h"
+#include "../platform/win/diag_win.h"
 #include "../ui/server.h"
 #include "control.h"
 #include "jogout.h"
@@ -91,7 +93,8 @@ int main(int argc, char** argv)
     { std::error_code e; if (!fs::exists(upath(root + "/web"), e)) root += "/../.."; }
     std::string stick, web = root + "/web", data = root + "/data", joglog, only;
     int port = 8790;
-    bool dry = false, stick_ro = false, check = false;
+    bool dry = false, stick_ro = false, check = false, diag = false, diag_free = false;
+    std::string diag_part;
     for (int i = 1; i < argc; i++) {
         std::string a = argv[i], v = i + 1 < argc ? argv[i + 1] : "";
         if (a == "--no-ddj") dry = true;
@@ -103,10 +106,19 @@ int main(int argc, char** argv)
         else if (a == "--controller") { only = v; i++; }
         else if (a == "--check-controllers") check = true;
         else if (a == "--midi-monitor") { SetConsoleCtrlHandler([](DWORD) -> BOOL { g_quit = true; Sleep(500); return TRUE; }, TRUE); return midi_monitor(v); }
+        else if (a == "--free") diag_free = true;
+        else if (a == "--diagnose") { diag = true; if (!v.empty() && v.rfind("--", 0) != 0) { diag_part = v; i++; } }
         else if (a == "--jog-log") { joglog = v; i++; }
-        else { printf("Options: --stick D:  --port 8790  --stick-read-only  --no-ddj  --web FOLDER  --data FOLDER\n         --controller FILE  --check-controllers  --midi-monitor [PART OF THE NAME]\n"); return a == "--help" ? 0 : 2; }
+        else { printf("Options: --stick D:  --port 8790  --stick-read-only  --no-ddj  --web FOLDER  --data FOLDER\n         --controller FILE  --check-controllers  --midi-monitor [PART OF THE NAME]  --diagnose [PART OF THE NAME] [--free]\n"); return a == "--help" ? 0 : 2; }
     }
     SetConsoleOutputCP(CP_UTF8);
+    if (diag) {
+        // Aufnahme eines Controllers, der Player selbst läuft dabei nicht. Schließen des Fensters: kurz warten, bis gesichert ist
+        SetConsoleCtrlHandler([](DWORD) -> BOOL { g_quit = true; Sleep(2500); return TRUE; }, TRUE);
+        const int r = diagnose_run(diag_part, root, data, g_quit, diag_free);
+        fflush(stdout);
+        TerminateProcess(GetCurrentProcess(), (UINT)r);         // der Faden für die Tastatur wartet noch
+    }
     // Je Controller eine Datei. Was fehlerhaft ist, wird mit Zeile und Grund gemeldet und ausgelassen.
     const fs::path folder = fs::absolute(upath(web)).parent_path() / "controllers";
     std::vector<Mapping> maps;
@@ -161,10 +173,11 @@ int main(int argc, char** argv)
     const Mapping* dev = nullptr;               // der angeschlossene Controller; steht fest, bevor MIDI und HID laufen
     Control ctl(pl);
     JogOut jogs(pl);
-    Handshake hs([](const uint8_t* m, int n) { ddj_sysex(m, n); });
+    Handshake hs([](const uint8_t* m, int n) { if (n == 3) ddj_midi(m[0], m[1], m[2]); else ddj_sysex(m, n); });
     FxScreen fxs([&](const uint8_t* m, int n) { if (!dry) ddj_sysex(m, n); });
     Leds leds([&](uint8_t a, uint8_t b, uint8_t c) { if (!dry) ddj_midi(a, b, c); });
-    auto use = [&](const Mapping& m) { dev = &m; ctl.use(&m); leds.use(m.lamps, m.scale); };
+    JogInfo info([&](uint8_t a, uint8_t b, uint8_t c) { if (!dry) ddj_midi(a, b, c); });
+    auto use = [&](const Mapping& m) { dev = &m; ctl.use(&m); leds.use(m.lamps, m.scale); info.reset(); jogs.use(m.model); hs.use(m.model); fxs.use(m.model); };
     auto lacks = [&](const Mapping& m) {
         if (std::string s = m.needed(); !s.empty()) say(m.name + ": the controller file still needs " + s);
         if (std::string s = m.missing(); !s.empty()) say(m.name + " runs without: " + s);
@@ -227,11 +240,11 @@ int main(int argc, char** argv)
             if (jog_reset.exchange(false)) jogs.reset();
             if (!jogs.next(now_s(), r)) { Sleep(1); continue; }
             if (dry) {
-                if (f) { double t = now_s(); fwrite(&t, 8, 1, f); fwrite(r.data(), 1, 64, f); fflush(f); }
+                if (f) { double t = now_s(); fwrite(&t, 8, 1, f); fwrite(r.data(), 1, r.size(), f); fflush(f); }
                 pace += 0.001;
                 double w = pace - now_s();
                 if (w > 0.002) Sleep((DWORD)(w * 1000)); else if (w < -0.05) pace = now_s();
-            } else if (!ddj_report(r.data())) { jog_err++; Sleep(5); }
+            } else if (!ddj_report(r)) { jog_err++; Sleep(5); }
             reports++;
         }
         if (f) fclose(f);
@@ -261,12 +274,19 @@ int main(int argc, char** argv)
     double next_try = 0, next_log = now_s() + 30, next_stick = 0;
     std::string last_err;
     long l_late = 0, l_over = 0;
+    long seen_blocks = 0;
+    double seen_t = 0;
     while (!g_quit) {
         double now = now_s();
         if (now >= next_stick && pl.lib.tracks().empty()) {
             next_stick = now + 2;
             std::string s = stick.empty() ? find_stick() : stick;
             if (pl.open_stick(s)) say("USB stick " + s + " " + std::to_string(pl.lib.tracks().size()) + " Tracks");
+        }
+        // Bleibt der Treiber stehen (umgestellt, umgesteckt, zurückgesetzt), kommt kein Aufruf mehr: neu öffnen statt stumm bleiben
+        if (audio) {
+            if (g_asio.blocks != seen_blocks) { seen_blocks = g_asio.blocks; seen_t = now; }
+            else if (now - seen_t > 2) { say("Audio stopped, the driver sends no more blocks. Opening it again"); asio_close(); audio = false; next_try = now + 0.5; }
         }
         if (!dry && !audio && now >= next_try) {
             next_try = now + 3;
@@ -293,7 +313,7 @@ int main(int argc, char** argv)
                 if (asio_open(dev->audio.c_str(), dev->outs, 4, render, &rate, &blk, name, sizeof name)) err = dev->audio + " ASIO driver not found";
                 else if (rate != g_rate) { asio_close(); err = "The " + dev->name + " is not running at 44.1 kHz"; }
                 else if (asio_start()) { asio_close(); err = "Audio output is in use: another program is playing through the " + dev->name; }
-                else { audio = true; say(std::string("Audio through ") + name + ", " + std::to_string(blk) + " frames"); }
+                else { audio = true; seen_t = now_s(); say(std::string("Audio through ") + name + ", " + std::to_string(blk) + " frames"); }
             }
             { std::lock_guard<std::mutex> l(pl.mx); if (!pl.lib.tracks().empty()) pl.note = err; }
             if (!err.empty() && err != last_err) say(err);
@@ -301,8 +321,9 @@ int main(int argc, char** argv)
         }
         if (pl.ddj_ok && !dry) {
             if (dev->unlock) hs.tick(now);
-            if (ready() && !had_lock) { had_lock = true; leds.reset(); if (dev->unlock) say("Jog displays unlocked"); }
+            if (ready() && !had_lock) { had_lock = true; leds.reset(); info.reset(); if (dev->unlock) say("Jog displays unlocked"); }
         }
+        if (static std::string via; dev && dev->jog_hid && dev->model == Model::FLX10 && via != ctl.wheels()) { via = ctl.wheels(); say("Jog wheels come over " + via); }
         pl.tick(now);
         DeckLeds dl[DECKS + 2];                 // die letzten beiden: das links und das rechts gewählte Deck
         for (int i = 0; i < 4; i++) {
@@ -318,7 +339,9 @@ int main(int argc, char** argv)
         if (ready()) {
             FxLeds fl;
             fl.on = pl.fx.is_on(); fl.autobpm = pl.fx.manual() == 0;
+            fl.color = color_fx_index(pl.mix.par.ch[0].cfx_type);
             leds.update(now, dl, fl);
+            if (dev && dev->jog_info) for (int i = 0; i < DECKS; i++) info.update(now, i, JogOut::live(pl, i, pl.view(i)), dl[i].master_tempo);
             if (dev && dev->fx_display) fxs.update(now, pl.fx.name(), pl.fx.value(), pl.fx_bpm(now));
         }
         if (now >= next_log) {                  // Aussetzer sofort sichtbar machen, sonst alle 5 Minuten ein Lebenszeichen

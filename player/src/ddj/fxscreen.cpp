@@ -43,6 +43,9 @@ void FxScreen::update(double now, const std::string& name, const std::string& be
 {
     int v = (int)lround(bpm * 100);
     if (name == name_ && beat == beat_ && abs(v - bpm_) < 5 && now - last_ < 2) return;
-    for (auto& m : {name_msg(name), beat_msg(beat), bpm_msg(bpm)}) send_(m.data(), (int)m.size());
+    for (Bytes m : {name_msg(name), beat_msg(beat), bpm_msg(bpm)}) {
+        if (flx_) { m[6] = 0x04; m[7] = 0x01; }     // Kopf des DDJ-FLX10, der Rest ist gleich
+        send_(m.data(), (int)m.size());
+    }
     name_ = name; beat_ = beat; bpm_ = v; last_ = now;
 }

@@ -1,0 +1,248 @@
+# Steps of the recording (Diagnose.cmd), written for the DDJ-FLX10. Order: the most important first, so an early stop still helps.
+# kind  action | what to do
+#   button  press and release once, goes on by itself
+#   knob    first all the way left or down, then all the way right or up, goes on by itself
+#   turn    only clockwise, Enter when done
+#   free    only recorded, Enter when done
+#   rest    touch nothing, goes on after 3 seconds
+# The action is the one from docs/other-controllers.md. It ends up in controller-draft.txt. Without an action the step is only recorded.
+# The names of the controls come from public manuals, not from the device. If one does not exist: press Enter.
+
+[Start]
+rest | Touch nothing for 3 seconds
+button shift | SHIFT, left side
+
+[Left deck: basics]
+free | Make sure the left side is on deck 1 (DECK SELECT), then press Enter
+button play 1 | PLAY/PAUSE
+button cue 1 | CUE
+button jog-touch 1 | Touch the top of the jog wheel with a flat hand, let go
+turn jog-turn 1 | Hand ON TOP of the jog wheel: exactly ONE full turn clockwise, slowly. Enter
+turn jog-turn 1 | Only the OUTER EDGE of the jog wheel: exactly ONE full turn clockwise, slowly. Enter
+free | Hand on top of the jog wheel: a quarter turn counterclockwise. Enter
+free | Jog wheel: spin it fast and let it run out. Enter
+knob tempo 1 | TEMPO fader: all the way up (away from you), then all the way down and leave it there
+
+[Right deck: basics]
+free | Make sure the right side is on deck 2 (DECK SELECT), then press Enter
+button play 2 | PLAY/PAUSE
+button cue 2 | CUE
+button jog-touch 2 | Touch the top of the jog wheel with a flat hand, let go
+turn jog-turn 2 | Hand ON TOP of the jog wheel: exactly ONE full turn clockwise, slowly. Enter
+turn jog-turn 2 | Only the OUTER EDGE of the jog wheel: exactly ONE full turn clockwise, slowly. Enter
+free | Hand on top of the jog wheel: a quarter turn counterclockwise. Enter
+free | Jog wheel: spin it fast and let it run out. Enter
+knob tempo 2 | TEMPO fader: all the way up (away from you), then all the way down and leave it there
+
+[Mixer channel 1]
+knob fader 1 | Channel fader 1: all the way DOWN, then all the way UP and leave it UP
+knob trim 1 | TRIM 1: all the way left, then all the way right
+knob high 1 | HI 1: left, then right
+knob mid 1 | MID 1: left, then right
+knob low 1 | LOW 1: left, then right
+knob color 1 | COLOR 1: left, then right
+button headphones 1 | Headphone CUE 1
+
+[Mixer channel 2]
+knob fader 2 | Channel fader 2: all the way DOWN, then all the way UP and leave it UP
+knob trim 2 | TRIM 2: all the way left, then all the way right
+knob high 2 | HI 2: left, then right
+knob mid 2 | MID 2: left, then right
+knob low 2 | LOW 2: left, then right
+knob color 2 | COLOR 2: left, then right
+button headphones 2 | Headphone CUE 2
+
+[Mixer channel 3]
+knob fader 3 | Channel fader 3: all the way DOWN, then all the way UP and leave it UP
+knob trim 3 | TRIM 3: all the way left, then all the way right
+knob high 3 | HI 3: left, then right
+knob mid 3 | MID 3: left, then right
+knob low 3 | LOW 3: left, then right
+knob color 3 | COLOR 3: left, then right
+button headphones 3 | Headphone CUE 3
+
+[Mixer channel 4]
+knob fader 4 | Channel fader 4: all the way DOWN, then all the way UP and leave it UP
+knob trim 4 | TRIM 4: all the way left, then all the way right
+knob high 4 | HI 4: left, then right
+knob mid 4 | MID 4: left, then right
+knob low 4 | LOW 4: left, then right
+knob color 4 | COLOR 4: left, then right
+button headphones 4 | Headphone CUE 4
+
+[Mixer center]
+knob crossfader | CROSSFADER: all the way left, then all the way right
+knob master-level | MASTER LEVEL: careful with the volume. Left, then right
+free | BOOTH MONITOR: left, then right. Enter
+knob headphones-mix | HEADPHONES MIXING: left, then right
+knob headphones-level | HEADPHONES LEVEL: left, then right
+free | MASTER CUE. Enter
+
+[Library]
+turn browse-turn | Browse knob: five clicks clockwise. Enter
+free | Browse knob: five clicks counterclockwise. Enter
+button browse-press | Press the browse knob. If there are two, the left one
+free | If there is a second browse knob: turn it clockwise, then press it. Enter
+button load 1 | LOAD to deck 1 (Enter if there is no such button)
+button load 2 | LOAD to deck 2 (Enter if there is no such button)
+button browse-back | BACK
+button browse-view | VIEW
+turn zoom | SHIFT + browse knob: five clicks clockwise. Enter
+free | SHIFT + press the browse knob. Enter
+
+[Left deck: more buttons]
+button loop-in 1 | LOOP IN
+button loop-out 1 | LOOP OUT
+button loop-toggle 1 4 | 4 BEAT LOOP
+button beat-jump 1 -4 | BEAT JUMP, left arrow
+button beat-jump 1 4 | BEAT JUMP, right arrow
+button sync 1 | BEAT SYNC
+button quantize 1 | QUANTIZE
+button slip 1 | SLIP
+button slip-reverse 1 | SLIP REVERSE
+button key-sync 1 | KEY SYNC
+button tempo-reset 1 | TEMPO RESET
+button | CUE CALL, left
+button | CUE CALL, right
+button | MIXPOINT SELECT, left
+button | MIXPOINT SELECT, right
+button | MIXPOINT LINK
+button | ACTIVE PART: DRUMS
+button | ACTIVE PART: VOCAL
+button | ACTIVE PART: INST
+button | PAGE, left
+button | PAGE, right
+free | JOG FEELING ADJUST: left, then right. Enter
+
+[Left deck: with SHIFT]
+button to-start 1 | SHIFT + CUE
+free | SHIFT + PLAY/PAUSE. Enter
+button master 1 | SHIFT + BEAT SYNC
+button reloop 1 | SHIFT + 4 BEAT LOOP
+button tempo-range 1 | SHIFT + TEMPO RESET
+button vinyl 1 | SHIFT + SLIP
+button reverse 1 | SHIFT + SLIP REVERSE
+button key-reset 1 | SHIFT + KEY SYNC
+free | SHIFT + LOOP IN, SHIFT + LOOP OUT, SHIFT + both BEAT JUMP. Enter
+free | SHIFT + jog wheel: a quarter turn clockwise. Enter
+
+[Left deck: pads]
+button | Pad mode HOT CUE
+button hot-cue 1 1 | HOT CUE mode, pad 1
+button hot-cue 1 2 | HOT CUE mode, pad 2
+button hot-cue 1 3 | HOT CUE mode, pad 3
+button hot-cue 1 4 | HOT CUE mode, pad 4
+button hot-cue 1 5 | HOT CUE mode, pad 5
+button hot-cue 1 6 | HOT CUE mode, pad 6
+button hot-cue 1 7 | HOT CUE mode, pad 7
+button hot-cue 1 8 | HOT CUE mode, pad 8
+button hot-cue-delete 1 1 | SHIFT + pad 1
+button hot-cue-delete 1 8 | SHIFT + pad 8
+button | Pad mode PAD FX
+free | PAD FX mode: pads 1 to 8 one after the other. Enter
+button | Pad mode BEAT JUMP
+free | BEAT JUMP mode: pads 1 to 8 one after the other. Enter
+button | Pad mode SAMPLER
+free | SAMPLER mode: pads 1 to 8 one after the other. Enter
+free | SHIFT + each of the four pad mode buttons, one after the other. Enter
+free | Pads 1 to 8 in the last of these modes. Enter
+button | Back to pad mode HOT CUE
+
+[Right deck: more buttons]
+button loop-in 2 | LOOP IN
+button loop-out 2 | LOOP OUT
+button loop-toggle 2 4 | 4 BEAT LOOP
+button beat-jump 2 -4 | BEAT JUMP, left arrow
+button beat-jump 2 4 | BEAT JUMP, right arrow
+button sync 2 | BEAT SYNC
+button quantize 2 | QUANTIZE
+button slip 2 | SLIP
+button slip-reverse 2 | SLIP REVERSE
+button key-sync 2 | KEY SYNC
+button tempo-reset 2 | TEMPO RESET
+button | CUE CALL, left
+button | CUE CALL, right
+button | MIXPOINT SELECT, left
+button | MIXPOINT SELECT, right
+button | MIXPOINT LINK
+button | ACTIVE PART: DRUMS
+button | ACTIVE PART: VOCAL
+button | ACTIVE PART: INST
+button | PAGE, left
+button | PAGE, right
+free | JOG FEELING ADJUST: left, then right. Enter
+
+[Right deck: with SHIFT]
+button to-start 2 | SHIFT + CUE
+free | SHIFT + PLAY/PAUSE. Enter
+button master 2 | SHIFT + BEAT SYNC
+button reloop 2 | SHIFT + 4 BEAT LOOP
+button tempo-range 2 | SHIFT + TEMPO RESET
+button vinyl 2 | SHIFT + SLIP
+button reverse 2 | SHIFT + SLIP REVERSE
+button key-reset 2 | SHIFT + KEY SYNC
+free | SHIFT + LOOP IN, SHIFT + LOOP OUT, SHIFT + both BEAT JUMP. Enter
+free | SHIFT + jog wheel: a quarter turn clockwise. Enter
+
+[Right deck: pads]
+button | Pad mode HOT CUE
+button hot-cue 2 1 | HOT CUE mode, pad 1
+button hot-cue 2 2 | HOT CUE mode, pad 2
+button hot-cue 2 3 | HOT CUE mode, pad 3
+button hot-cue 2 4 | HOT CUE mode, pad 4
+button hot-cue 2 5 | HOT CUE mode, pad 5
+button hot-cue 2 6 | HOT CUE mode, pad 6
+button hot-cue 2 7 | HOT CUE mode, pad 7
+button hot-cue 2 8 | HOT CUE mode, pad 8
+button hot-cue-delete 2 1 | SHIFT + pad 1
+button hot-cue-delete 2 8 | SHIFT + pad 8
+button | Pad mode PAD FX
+free | PAD FX mode: pads 1 to 8 one after the other. Enter
+button | Pad mode BEAT JUMP
+free | BEAT JUMP mode: pads 1 to 8 one after the other. Enter
+button | Pad mode SAMPLER
+free | SAMPLER mode: pads 1 to 8 one after the other. Enter
+free | SHIFT + each of the four pad mode buttons, one after the other. Enter
+free | Pads 1 to 8 in the last of these modes. Enter
+button | Back to pad mode HOT CUE
+
+[Decks 3 and 4]
+free | DECK SELECT, left side: switch to deck 3. Enter
+button play 3 | Left side on deck 3: PLAY/PAUSE
+button cue 3 | CUE
+button jog-touch 3 | Touch the top of the jog wheel, let go
+turn jog-turn 3 | Hand on top of the jog wheel: a quarter turn clockwise. Enter
+knob tempo 3 | TEMPO fader: all the way up, then all the way down and leave it there
+button sync 3 | BEAT SYNC
+button hot-cue 3 1 | HOT CUE mode, pad 1
+free | DECK SELECT, left side: back to deck 1. Enter
+free | DECK SELECT, right side: switch to deck 4. Enter
+button play 4 | Right side on deck 4: PLAY/PAUSE
+button cue 4 | CUE
+button jog-touch 4 | Touch the top of the jog wheel, let go
+turn jog-turn 4 | Hand on top of the jog wheel: a quarter turn clockwise. Enter
+knob tempo 4 | TEMPO fader: all the way up, then all the way down and leave it there
+button sync 4 | BEAT SYNC
+button hot-cue 4 1 | HOT CUE mode, pad 1
+free | DECK SELECT, right side: back to deck 2. Enter
+
+[Effects]
+button fx-on | BEAT FX ON/OFF
+button | BEAT FX ON/OFF once more
+knob fx-level | BEAT FX LEVEL/DEPTH: left, then right
+button fx-beat -1 | BEAT, left arrow
+button fx-beat 1 | BEAT, right arrow
+free | BEAT FX SELECT: through all positions, slowly, from the first to the last. Enter
+free | BEAT FX channel: through all positions, slowly, from the first to the last. Enter
+free | BEAT FX part buttons (drums, vocal, inst), one after the other. Enter
+free | SHIFT + BEAT, left and right. Enter
+free | SOUND COLOR FX: each button once, from left to right. Enter
+free | SOUND COLOR FX PARAMETER: left, then right. Enter
+
+[Rest]
+free | Crossfader assign, channels 1 to 4: every position. Enter
+free | Input selectors, channels 1 to 4: every position, then back to USB. Enter
+free | SAMPLER: level and CUE. Enter
+free | MIC: switch, EQ and level. Enter
+button | SHIFT, right side
+free | Everything you have not touched yet. Type its name first, press Enter, then press it. An empty Enter ends the recording

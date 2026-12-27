@@ -26,6 +26,27 @@ B0 00+20    # knob, two messages, upper half: 40 41 42 43
 B0 22       # knob, values: 41 41 42 41
 ```
 
+## Recording a whole controller
+
+`Diagnose.cmd` goes through a list of buttons and knobs, one at a time, and records everything the controller sends. Close every other DJ program and the player first. With several controllers connected, add a part of the name: `Diagnose.cmd FLX10`.
+
+It goes on by itself after a button or a knob, and with Enter after everything else. Each step is saved at once, so you can stop at any time. It only listens. Only if you type `i`, it sends the standard MIDI question for the name of the device.
+
+The result is a new folder in `data\diagnose`:
+
+| File | Content |
+|---|---|
+| `result.txt` | What arrived in each step, including system messages and HID |
+| `controller-draft.txt` | A first controller file made from it. Check it before you use it |
+| `device.txt` | USB number, MIDI names, audio outputs and sample rates |
+| `raw.txt` | Every message with its time |
+
+The list is `diagnose\steps.txt`. It was written for the DDJ-FLX10, for other controllers skip with Enter what does not exist.
+
+## DDJ-FLX10
+
+`controllers/ddj-flx10.txt` is a draft that is being tested on a device. The messages come from the public MIDI list of the manufacturer, the jog displays from our own USB recording, see [ddj-flx10.md](ddj-flx10.md). What is still guessed is marked in the file.
+
 ## The file
 
 ```
@@ -57,7 +78,8 @@ One line can describe several buttons, with ranges (`90-93`) and lists (`97,99,9
 | `outputs` | Outputs for master left, right, headphones left, right. `1 2 3 4` if left out |
 | `jog-steps` | Steps per turn, needed for jog wheels. Turn the wheel once and add up the steps |
 | `level-scale` | Needed for the lamp `level`: from which level in dB which value is sent, for example `-20:10 -10:30 0:50 6:7F` |
-| `unlock`, `jog-wheels`, `jog-displays`, `fx-display`, `hot-cue-colors` | Name of a part that is written in code for one controller. So far there is only `ddj-1000`. **Leave these lines out for other controllers** |
+| `unlock`, `jog-wheels`, `jog-displays`, `fx-display`, `hot-cue-colors` | Name of a part that is written in code for one controller. `ddj-1000`, or `ddj-flx10` for all but `hot-cue-colors`. **Leave these lines out for other controllers** |
+| `jog-info` | `ddj-flx10`: numbers and markers on the jog displays, with the MIDI messages from the public list. Only for the DDJ-FLX10, instead of `jog-displays` |
 | `usb` | USB number, only needed for `jog-wheels` and `jog-displays` |
 
 The deck screens on your monitors do not depend on any of this. They work without displays on the controller.
@@ -111,8 +133,10 @@ They send steps, and how a step looks differs between manufacturers. Turn slowly
 |---|---|
 | `play`, `cue`, `to-start`, `sync`, `master`, `headphones` | deck |
 | `loop-in`, `loop-out`, `loop-half`, `loop-double`, `reloop` | deck |
+| `loop-in-half`, `loop-out-double` | deck. For one button with both functions: half or double while a loop is running |
+| `cue-call` | deck, `-1` or `1`. The memory cue before or after this position |
 | `quantize`, `slip`, `vinyl`, `slip-reverse`, `reverse` | deck |
-| `master-tempo`, `tempo-range`, `key-sync`, `key-reset` | deck |
+| `master-tempo`, `tempo-range`, `tempo-reset`, `key-sync`, `key-reset` | deck |
 | `jog-touch` | deck. Sent while the jog wheel is touched |
 | `show-deck` | deck. Selects this deck, for example 3 instead of 1 |
 | `switch-deck` | `left` or `right`. Changes between 1 and 3, or 2 and 4 |
@@ -139,7 +163,7 @@ The player calculates the effects itself, the file only says which buttons opera
 | `fx-level-step` | `-1` or `1`. Weaker or stronger, if there is no knob for `fx-level` |
 | `fx-target` | `1` to `4`, `master` or `none`. Without it, the effect is on the master |
 | `fx-tap`, `fx-auto` | – |
-| `color-fx-select` | `dub-echo`, `pitch`, `noise` or `filter`. Without it, `color` is the filter |
+| `color-fx-select` | `dub-echo`, `pitch`, `noise`, `filter`, `space` or `crush`. The same button again switches it off. Without it, `color` is the filter |
 | `color-fx` | the same, but only on as long as the button is reported as pressed |
 
 ### [lamps]
@@ -169,7 +193,7 @@ A lamp is sent as `7F` when lit and as `00` when dark. For controllers that use 
 | Jog displays | `src/ddj/jogscreen.cpp`, `src/app/jogout.cpp` |
 | Beat FX display | `src/ddj/fxscreen.cpp` |
 
-These parts only fit the DDJ-1000 and are off unless the file names them. A controller that has to be unlocked, sends its jog wheels over HID or has displays needs a part of its own in the code, which gets its own name. Without it, the rest still works if the controller does not have to be unlocked.
+These parts only fit the DDJ-1000 and the DDJ-FLX10 and are off unless the file names them. A controller that has to be unlocked, sends its jog wheels over HID or has displays needs a part of its own in the code, which gets its own name. Without it, the rest still works if the controller does not have to be unlocked.
 
 ## What has been checked
 
@@ -179,7 +203,7 @@ The file for the DDJ-1000 was compared with the version that had everything in t
 
 - **Sound without ASIO** (WASAPI), and controllers that need another sample rate or have fewer than four outputs
 - Pitch bend messages (`Ex`), which some controllers use for jog wheels or tempo faders
-- Jog wheels that send their position instead of steps, and jog wheels over HID other than those of the DDJ-1000
+- Jog wheels that send their position instead of steps, and jog wheels over HID other than those of the DDJ-1000 and DDJ-FLX10
 - Lamps in the color of the track's hot cue on other controllers. For now each pad can have one fixed color.
 - Level meters for the master
 - Knobs whose fine part arrives first, and the speed of knobs without an end. As a tempo control they are coarse.

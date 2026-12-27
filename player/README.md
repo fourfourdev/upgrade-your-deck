@@ -23,6 +23,12 @@ You need:
 
 `Setup.cmd` asks about the screens again, also while the player is running. On the main screen the decks open in a normal window, F11 makes it full screen. You can also open `http://127.0.0.1:8790/?deck=both` in a browser, or `?deck=1` and `?deck=2`. Messages and audio dropouts are written to `data\player.log`.
 
+### Closing the laptop, screens mounted upside down
+
+- Are your screens mounted upside down? Turn them in the Windows display settings (Display orientation: Landscape (flipped)). Windows keeps the rotation separately for the open and the closed laptop. The player remembers it and turns the screens back when you close the laptop, and puts the deck windows back on their screens.
+- Set Windows to do nothing when you close the lid, for mains and for battery. Otherwise the laptop goes to sleep and the music stops.
+- Touch needs a USB cable from each screen to the computer, HDMI alone does not carry it.
+
 ### Hot cues and your stick
 
 **The player does not change your stick** unless you switch that on. Hot cues you set or delete are kept on this computer in `data\hotcues.txt` and are back the next time you load the track. Delete that file to get back the ones from the stick.

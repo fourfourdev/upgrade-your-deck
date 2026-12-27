@@ -46,6 +46,7 @@ void Leds::update(double now, const DeckLeds* d, const FxLeds& fx)
         case Show::FX_ON: on = fx.on; break;
         case Show::FX_AUTO: on = fx.autobpm; break;
         case Show::FX_TAP: on = !fx.autobpm; break;
+        case Show::COLOR_FX: on = fx.color == (int)l.val; break;
         }
         put(l.st, l.num, on ? full : dark);
     }

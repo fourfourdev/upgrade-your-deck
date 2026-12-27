@@ -212,6 +212,15 @@ void Player::next_range(int d)
     }
     set_tempo(d, f);
 }
+void Player::reset_tempo(int d)
+{
+    std::lock_guard<std::mutex> l(mx);
+    SyncState& s = sync_[d];
+    if (master_ != d) sync_on_[d] = s.on = false;                         // sonst zöge SYNC das Tempo sofort zurück
+    s.pick = true;
+    s.last_f = 1 + (view_[d].fader - 0.5) * 2 * RANGE[view_[d].range] / 100;
+    deck[d]->tempo = 1;
+}
 void Player::hot(int d, int pad, bool down, bool shift)
 {
     if (pad < 0 || pad >= HOTS) return;
@@ -222,6 +231,20 @@ void Player::hot(int d, int pad, bool down, bool shift)
     if (shift) { if (down) { deck[d]->send(Deck::HOT_CLEAR, pad); view_[d].color[pad] = 0; } return; }
     if (down && empty) view_[d].color[pad] = pad_color(pad);
     deck[d]->send(down ? Deck::HOT_DOWN : Deck::HOT_UP, pad);
+}
+// CUE/LOOP CALL: der vorige oder nächste Memory Cue des Tracks
+void Player::cue_call(int d, int dir)
+{
+    std::lock_guard<std::mutex> l(mx);
+    if (!view_[d].id || !view_[d].anlz) return;
+    const double now = deck[d]->pos, gap = deck[d]->playing ? 0.5 : 0.01;       // im Lauf zurück: nicht gleich wieder derselbe
+    double to = -1;
+    for (auto& c : view_[d].anlz->cues) {
+        const double t = c.ms / 1000.0;
+        if (!c.memory || (dir < 0 ? t >= now - gap : t <= now + 0.01)) continue;
+        if (to < 0 || (dir < 0 ? t > to : t < to)) to = t;
+    }
+    if (to >= 0) deck[d]->send(Deck::CUE_CALL, to);
 }
 void Player::track_search(int d, int dir)
 {

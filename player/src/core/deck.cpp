@@ -246,6 +246,10 @@ void Deck::apply(const Cmd& c)
     case CUE_UP:
         if (prev_) { prev_ = false; jump(tr_->cue); v_ = 0; }
         break;
+    case CUE_CALL:                              // gespeicherter Cue: dorthin und warten, CUE und PLAY gehen von da aus
+        play_ = prev_ = hotprev_ = rev_ = srev_ = false;
+        tr_->cue = clampv(c.val, 0.0, tr_->dur); leave_loop(tr_->cue); jump(tr_->cue); cue = tr_->cue; v_ = 0;
+        break;
     case HOT_DOWN:
         if (h < 0 || h >= HOTS) break;
         if (hot[h] < 0) {

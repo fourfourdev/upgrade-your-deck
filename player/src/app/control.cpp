@@ -2,7 +2,8 @@
 #include <algorithm>
 #include <cmath>
 
-static const int FX[4] = {CFX_DUBECHO, CFX_PITCH, CFX_NOISE, CFX_FILTER};
+static const int FX[6] = {CFX_DUBECHO, CFX_PITCH, CFX_NOISE, CFX_FILTER, CFX_SPACE, CFX_CRUSH};
+int color_fx_index(int type) { for (int i = 0; i < 6; i++) if (FX[i] == type) return i; return -1; }
 
 void Control::use(const Mapping* m)
 {
@@ -65,7 +66,7 @@ void Control::midi(uint8_t st, uint8_t n, uint8_t v)
     }
     if (a.act == Act::BROWSE_TURN) { p_.browse_key(Browse::TURN, steps(a, v)); return; }
     if (a.act == Act::ZOOM) { p_.zoom_step(steps(a, v)); return; }
-    if (a.act == Act::JOG_TURN) { jog(d, now_s(), steps(a, v), touch_[d]); return; }
+    if (a.act == Act::JOG_TURN) { midi_jog_ = true; jog(d, now_s(), steps(a, v), touch_[d]); return; }
     if (on && a.held) { if (a.act == Act::SHIFT && w.a) return; w.a = &a; w.deck = d; }
     MixParams& m = p_.mix.par;
     const int val = (int)a.val;
@@ -84,6 +85,9 @@ void Control::midi(uint8_t st, uint8_t n, uint8_t v)
     case Act::LOOP_OUT: k.send(Deck::LOOP_OUT); break;
     case Act::LOOP_HALF: k.send(Deck::LOOP_HALF); break;
     case Act::LOOP_DOUBLE: k.send(Deck::LOOP_DOUBLE); break;
+    case Act::LOOP_IN_HALF: k.send(k.loop_on ? Deck::LOOP_HALF : Deck::LOOP_IN); break;         // eine Taste für beides
+    case Act::LOOP_OUT_DOUBLE: k.send(k.loop_on ? Deck::LOOP_DOUBLE : Deck::LOOP_OUT); break;
+    case Act::CUE_CALL: p_.cue_call(d, val); break;
     case Act::LOOP_TOGGLE: if (k.loop_on) k.send(Deck::LOOP_EXIT); else k.send(Deck::LOOP_BEATS, a.val); break;
     case Act::RELOOP: k.send(Deck::RELOOP); break;
     case Act::QUANTIZE: k.send(Deck::QUANTIZE); break;
@@ -96,6 +100,7 @@ void Control::midi(uint8_t st, uint8_t n, uint8_t v)
     case Act::KEY_SYNC: p_.key_sync(d); break;
     case Act::KEY_RESET: p_.key_reset(d); break;
     case Act::TEMPO_RANGE: p_.next_range(d); break;
+    case Act::TEMPO_RESET: p_.reset_tempo(d); break;
     case Act::XF_SIDE: m.xf[d] = val; break;
     case Act::HOT_CUE: p_.hot(d, val - 1, on, false); break;
     case Act::HOT_CUE_DELETE: p_.hot(d, val - 1, on, true); break;
@@ -116,11 +121,15 @@ void Control::midi(uint8_t st, uint8_t n, uint8_t v)
     case Act::COLOR_FX: {                               // gilt, solange die Nachricht anliegt; der DDJ hält selbst fest, welche Taste an ist
         cfx_[val] = on;
         int t = -1;
-        for (int i = 0; i < 4; i++) if (cfx_[i]) t = FX[i];
+        for (int i = 0; i < 6; i++) if (cfx_[i]) t = FX[i];
         for (auto& c : m.ch) c.cfx_type = t;
         break;
     }
-    case Act::COLOR_FX_SELECT: for (auto& c : m.ch) c.cfx_type = FX[val]; break;
+    case Act::COLOR_FX_SELECT: {                        // dieselbe Taste noch einmal: aus, die Stellung des Reglers zählt dann nicht
+        const int t = m.ch[0].cfx_type == FX[val] ? -1 : FX[val];
+        for (auto& c : m.ch) c.cfx_type = t;
+        break;
+    }
     case Act::BROWSE_PRESS: p_.browse_key(Browse::PRESS, p_.layer(0) + 1); break;
     case Act::LOAD: p_.browse_key(Browse::PRESS, d + 1); break;
     case Act::BROWSE_BACK: p_.browse_key(Browse::BACK, 0); break;
@@ -144,13 +153,17 @@ void Control::jog(int d, double t, int n, bool touch)
 void Control::hid(const uint8_t* r, int n, double t)
 {
     if (!m_ || !m_->jog_hid || n < 9 || r[1] != 0x20) return;       // vor dem Freischalten kommen nur Nullen
-    const int deck[2] = {r[4] & 0x10 ? 2 : 0, r[4] & 0x02 ? 3 : 1};
-    const bool touch[2] = {(r[2] & 0x08) != 0, (r[2] & 0x01) != 0};
+    const bool flx = m_->model == Model::FLX10;
+    if (flx && midi_jog_) return;                                   // kommen die Teller auch über MIDI, gilt das
+    const int shown[2] = {p_.layer(0), p_.layer(1)};
+    const int deck[2] = {flx ? shown[0] : r[4] & 0x10 ? 2 : 0, flx ? shown[1] : r[4] & 0x02 ? 3 : 1};
+    const bool touch[2] = {(r[2] & 0x08) != 0 || (flx && touch_[deck[0]]), (r[2] & 0x01) != 0 || (flx && touch_[deck[1]])};
     for (int s = 0; s < 2; s++) {
         int v = r[5 + s * 2] | r[6 + s * 2] << 8;
         int d = last_[s] < 0 ? 0 : (int16_t)(uint16_t)(v - last_[s]);
         last_[s] = v;
-        p_.set_layer(s, deck[s]);
+        if (d) hid_jog_ = true;
+        if (!flx) p_.set_layer(s, deck[s]);
         jog(deck[s], t, d, touch[s]);
         p_.deck[deck[s] ^ 2]->platter.push(t, 0, false);
     }

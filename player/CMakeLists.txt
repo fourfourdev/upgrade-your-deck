@@ -15,8 +15,8 @@ add_library(kern STATIC
   src/library/library.cpp src/library/hotcue_file.cpp src/library/browse.cpp
   src/decode/decode.cpp
   src/core/deck.cpp src/core/stretch.cpp src/core/mixer.cpp src/core/strip.c src/core/beatfx.c src/core/reverb.c src/core/dsp.c
-  src/ddj/jogscreen.cpp src/ddj/handshake.cpp src/ddj/leds.cpp src/ddj/fxscreen.cpp
-  src/ui/server.cpp src/app/player.cpp src/app/settings.cpp src/app/hotcues.cpp src/app/jogout.cpp src/app/mapping.cpp src/app/control.cpp src/app/beatfx_ctl.cpp)
+  src/ddj/jogscreen.cpp src/ddj/joginfo.cpp src/ddj/handshake.cpp src/ddj/leds.cpp src/ddj/fxscreen.cpp
+  src/ui/server.cpp src/app/player.cpp src/app/settings.cpp src/app/hotcues.cpp src/app/jogout.cpp src/app/mapping.cpp src/app/diagnose.cpp src/app/control.cpp src/app/beatfx_ctl.cpp)
 target_include_directories(kern PUBLIC src)
 set_source_files_properties(src/core/stretch.cpp PROPERTIES INCLUDE_DIRECTORIES ${CMAKE_SOURCE_DIR}/third_party/signalsmith)
 if(MSVC)
@@ -24,7 +24,7 @@ if(MSVC)
 endif()
 if(WIN32)
   target_link_libraries(kern PUBLIC ws2_32)
-  add_executable(player src/app/main.cpp src/platform/win/ddj_win.cpp src/platform/win/asio_out.cpp
+  add_executable(player src/app/main.cpp src/platform/win/ddj_win.cpp src/platform/win/diag_win.cpp src/platform/win/asio_out.cpp
     third_party/asiosdk/asio.cpp third_party/asiosdk/asiodrivers.cpp third_party/asiosdk/asiolist.cpp)
   target_include_directories(player PRIVATE third_party/asiosdk)
   target_link_libraries(player kern winmm setupapi hid ole32 advapi32 avrt user32)

@@ -54,6 +54,9 @@ if ($script:stop) { Write-Host "`n  Not started. Please fix the point$(if ($scri
 if ($Check) { Write-Host "`n  Ready to start." -ForegroundColor Green; exit 0 }
 
 New-Item -ItemType Directory -Force $data | Out-Null
+if (-not $NoWindows -and $null -ne $role -and "$((Read-ScreenFile $file).with)" -ne (Get-ScreenSet)) {      # other screens than last time, for example the laptop is closed
+  Restore-Turns $file; Start-Sleep -Milliseconds 500; $all = [Screens]::All(); $role = Read-Screens $file $all
+}
 if ($SaveCuesToStick) { Set-Content -LiteralPath $cues $SaveCuesToStick.ToLower() -Encoding ascii }
 if (-not $NoWindows) {
   $old = "$data\monitors-swapped.txt"      # from the first beta
@@ -63,6 +66,7 @@ if (-not $NoWindows) {
   if ($ask) {
     Write-Host "`n  Choose your screens in the window that just opened." -ForegroundColor Cyan
     if (-not [SetupForm]::Ask($all, $role)) { Write-Host "`n  Cancelled, nothing was changed.`n"; Start-Sleep -Seconds 1; exit 0 }
+    if ($Setup) { Remove-Item -LiteralPath $file -ErrorAction SilentlyContinue }
   }
   Save-Screens $file $all $role
 }
@@ -72,10 +76,10 @@ if (-not $running) {
 }
 if (-not $NoWindows) {
   Stop-DeckWindows $url
-  $put = @()
+  $put = @(); $ids = [Screens]::Ids()
   for ($i = 0; $i -lt $all.Count; $i++) {
     if (-not $role[$i]) { continue }
-    $d = @('', '1', '2', 'both')[$role[$i]]; $b = $all[$i]; $full = -not (Test-Main $b)
+    $d = @('', '1', '2', 'both')[$role[$i]]; $b = $all[$i]; $full = -not (Test-Window $file $all $i)
     if (-not $full) {      # the main screen stays usable: a window in the middle, F11 makes it full screen
       $w = [int][Math]::Min($b[2] * 0.8, $b[3] * 0.8 * 16 / 9); $h9 = [int]($w * $(if ($d -eq 'both') { 9 / 16 } else { 600 / 1024 }))
       $b = [int[]]@([int](($b[2] - $w) / 2), [int](($b[3] - $h9) / 2.5), $w, $h9)
@@ -83,7 +87,7 @@ if (-not $NoWindows) {
     $c = "--user-data-dir=`"$data\chrome\deck$d`"", '--no-first-run', '--no-default-browser-check', '--disable-features=Translate', "--window-position=$($b[0]),$($b[1])", "--window-size=$($b[2]),$($b[3])"
     if ($full) { $c += '--kiosk' }
     Start-Process $chrome -ArgumentList ($c + "--app=$url/?deck=$d")
-    $put += @{ d = $d; b = $b; full = $full; name = Get-ScreenText @(, $all[$i]) @(, $role[$i]); good = 0 }
+    $put += @{ d = $d; b = $b; full = $full; id = $ids[$i]; name = Get-ScreenText @(, $all[$i]) @(, $role[$i]); good = 0 }
   }
   # Chrome sometimes moves a full screen window once more after it opened, so every window has to stay in place for a while
   for ($t = 0; $t -lt 24 -and @($put | Where-Object { $_.good -lt 3 }); $t++) {
@@ -97,6 +101,10 @@ if (-not $NoWindows) {
     }
   }
   foreach ($x in $put) { if ($x.good -lt 3) { Warn "The window for the $($x.name -replace ' on screen.*') is not in the right place." 'Run Stop.cmd and start again.' } }
+  # Closing the laptop moves the windows. This one runs hidden next to the player and puts them back
+  $keep = @($put | Where-Object { $_.full -and $_.id } | ForEach-Object { @{ d = $_.d; id = $_.id } })
+  ConvertTo-Json @{ run = [guid]::NewGuid().ToString(); windows = $keep } -Depth 4 | Set-Content -LiteralPath "$data\windows.json" -Encoding ascii
+  if ($keep) { Start-Process -WindowStyle Hidden powershell -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$dir\keep-screens.ps1`"", '-Port', $Port }
   if (-not [SetupForm]::Any($role)) { Write-Host "`n  Open $url/?deck=both in a browser, or ?deck=1 and ?deck=2." -ForegroundColor Cyan }
 }
 for ($t = 0; $t -lt 24; $t++) { try { $s = Invoke-RestMethod "$url/status" -TimeoutSec 1; if ($s.ddj -and $s.blocks -gt 0) { break } } catch {}; Start-Sleep -Milliseconds 500 }

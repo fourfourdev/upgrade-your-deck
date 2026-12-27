@@ -96,17 +96,24 @@ function Get-ScreenGuess($all) {
 function Read-Screens([string]$file, $all) {
   if (-not (Test-Path -LiteralPath $file)) { return }
   try { $saved = @((Get-Content -LiteralPath $file -Raw | ConvertFrom-Json).screens) } catch { return }
-  $role = [int[]]::new($all.Count)
-  foreach ($s in $saved) {
-    $hit = -1; for ($i = 0; $i -lt $all.Count; $i++) { if (($all[$i] -join ',') -eq $s.at) { $hit = $i } }
+  $role = [int[]]::new($all.Count); $ids = [Screens]::Ids()
+  foreach ($s in $saved) {      # by its fixed name; files from older versions only have the position
+    $hit = -1; for ($i = 0; $i -lt $all.Count; $i++) { if ($s.id) { if ($ids[$i] -eq $s.id) { $hit = $i } } elseif (($all[$i] -join ',') -eq $s.at) { $hit = $i } }
     if ($hit -lt 0 -or $s.role -notin 1, 2, 3 -or $role -contains $s.role) { return }
     $role[$hit] = $s.role
   }
   , $role
 }
+# Is this the screen people work on? Then the decks get a normal window there. With the laptop closed a deck screen becomes the main one, so the first answer is kept.
+function Test-Window([string]$file, $all, [int]$i) {
+  $id = [Screens]::Ids()[$i]
+  if ($id) { try { $s = @((Get-Content -LiteralPath $file -Raw -ErrorAction Stop | ConvertFrom-Json).screens) | Where-Object { $_.id -eq $id -and $null -ne $_.main }; if ($s) { return [bool]@($s)[0].main } } catch {} }
+  Test-Main $all[$i]
+}
 function Save-Screens([string]$file, $all, $role) {
-  $list = @(for ($i = 0; $i -lt $all.Count; $i++) { if ($role[$i]) { @{ role = $role[$i]; at = $all[$i] -join ',' } } })
-  ConvertTo-Json @{ screens = $list } -Depth 4 | Set-Content -LiteralPath $file -Encoding ascii
+  $ids = [Screens]::Ids()
+  $list = @(for ($i = 0; $i -lt $all.Count; $i++) { if ($role[$i]) { @{ role = $role[$i]; at = $all[$i] -join ','; id = $ids[$i]; main = (Test-Window $file $all $i); turn = [Screens]::Turn($ids[$i]) } } })
+  ConvertTo-Json @{ screens = $list; with = Get-ScreenSet } -Depth 4 | Set-Content -LiteralPath $file -Encoding ascii
 }
 function Get-ScreenText($all, $role) {
   $n = '', 'left decks', 'right decks', 'both sides'

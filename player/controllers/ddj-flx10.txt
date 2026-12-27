@@ -1,0 +1,131 @@
+# DDJ-FLX10. DRAFT, tested in part on a device. The format is explained in docs/other-controllers.md.
+# Messages: from the manufacturer's public "DDJ-FLX10 List of MIDI message" (2023).
+# Lines marked GUESSED are not in that list. Check them with Diagnose.cmd first.
+# Messages and lamp values are hexadecimal, everything else is decimal. Text after # is a comment.
+
+[device]
+name      = DDJ-FLX10
+midi      = DDJ-FLX10
+audio     = DDJ-FLX10 ASIO      # read from the device: 10 in, 4 out, 44100 Hz, buffer 256
+usb       = 2B73:0041
+outputs   = 1 2 3 4             # GUESSED: master left, right, headphones left, right
+jog-steps = 12960               # steps per turn. Measured on the device: 12942 in one turn by hand, so the same as the DDJ-1000
+level-scale = -37.5:07 -34.5:0E -31.5:15 -28.5:1D -25.5:24 -22.5:2B -19.5:32 -16.5:3A -13.5:41 -10.5:48 -7.5:4F -4.5:57 -1.5:5E 1.5:65 4.5:6D 7.5:74 10.5:7B 13.5:7F   # GUESSED: measured on the DDJ-1000
+
+# Parts that are written in code for this controller, see docs/ddj-flx10.md
+unlock         = ddj-flx10
+jog-wheels     = ddj-flx10      # over HID, or over MIDI if the device sends the jog-turn messages below
+jog-displays   = ddj-flx10      # waveform, cover, tempo range, hot cues
+fx-display     = ddj-flx10
+
+# If the jog displays stay empty: put a # in front of the four lines above and take it away here. Then they show BPM, tempo, time and key only.
+# jog-info     = ddj-flx10
+
+[controls]
+# message    number    action            deck             value
+
+# Mixer
+B0-B3        00+20     tempo             1-4
+B0-B3        04+20     trim              1-4
+B0-B3        07+20     high              1-4
+B0-B3        0B+20     mid               1-4
+B0-B3        0F+20     low               1-4
+B0-B3        13+20     fader             1-4
+B6           17-1A+20  color             1-4
+B6           1F+20     crossfader
+B6           08+20     master-level
+B6           0C+20     headphones-mix
+B6           0D+20     headphones-level
+90-93        54        headphones        1-4
+90-93        16        crossfader-side   1-4              a
+90-93        1D        crossfader-side   1-4              thru
+90-93        18        crossfader-side   1-4              b
+96           00-05     color-fx          space,dub-echo,crush,pitch,noise,filter   # the DDJ remembers which one is on
+
+# Jog wheels
+90-93        36        jog-touch         1-4
+B0-B3        22        jog-turn          1-4  back-3F     # top, vinyl on
+B0-B3        23        jog-turn          1-4  back-3F     # top, vinyl off
+B0-B3        21        jog-turn          1-4  back-3F     # outer edge
+
+# Decks
+90-93        3C        show-deck         1-4              # DECK SELECT
+90-93        0B        play              1-4
+90-93        0C        cue               1-4
+90-93        48        to-start          1-4              # SHIFT + CUE
+90-93        5E        beat-jump         1-4              -4
+90-93        5F        beat-jump         1-4              4
+90-93        61        beat-jump         1-4              -16  # with SHIFT
+90-93        62        beat-jump         1-4              16
+90-93        70        fast-search       1-4              -1   # BEAT JUMP held
+90-93        71        fast-search       1-4              1
+90-93        58        sync              1-4
+90-93        5C        master            1-4              # SHIFT + BEAT SYNC
+90-93        10        loop-in-half      1-4              # while a loop is running: half
+90-93        11        loop-out-double   1-4              # while a loop is running: double
+90-93        51        cue-call          1-4              -1   # CUE/LOOP CALL: memory cues
+90-93        53        cue-call          1-4              1
+90-93        4D        reloop            1-4              # SHIFT + OUT
+90-93        14        loop-toggle       1-4              4
+90-93        50        reloop            1-4              # SHIFT + 4 BEAT
+90-93        35        quantize          1-4
+90-93        40        slip              1-4
+90-93        17        vinyl             1-4              # SHIFT + SLIP
+90-93        15        slip-reverse      1-4
+90-93        38        reverse           1-4              # SHIFT + SLIP REVERSE
+90-93        1A        master-tempo      1-4              # KEY SYNC held
+90-93        41        tempo-reset       1-4
+90-93        60        tempo-range       1-4              # SHIFT + TEMPO RESET
+90-93        65        key-sync          1-4
+90-93        64        key-reset         1-4              # SHIFT + KEY SYNC
+
+# Pads: 97, 99, 9B, 9D for decks 1-4, one higher with SHIFT
+97,99,9B,9D  00-07     hot-cue           1-4              1-8
+98,9A,9C,9E  00-07     hot-cue-delete    1-4              1-8
+97-9E        20-2F     beat-jump         1,1,2,2,3,3,4,4  -1,1,-2,2,-4,4,-8,8,-16,16,-32,32,-64,64,-128,128
+97-9E        60-6F     beat-loop         1,1,2,2,3,3,4,4  1/4,1/2,1,2,4,8,16,32,1/32,1/16,1/8,3,64,128,256,512
+
+# Beat FX
+B4           02+20     fx-level
+94           46        fx-on                              # the DDJ remembers on and off. Without the unlock line it sends 47 instead: 94 47 fx-toggle
+94           10-16     fx-target         1,2,3,4,master,none,none
+94           20-2D     fx-select         1-14             # position 10 is STRETCH on the device, the player uses PITCH
+94           4A        fx-beat           -1
+94           4B        fx-beat           1
+94           66        fx-auto                            # GUESSED: SHIFT + BEAT, meaning taken from the DDJ-1000
+94           6B        fx-tap                             # GUESSED: same
+
+# Library
+B6           40        browse-turn
+B6           64        zoom                               # SHIFT + browse knob
+96           46-49     load              1-4              # press the browse knob
+96           65,66     browse-back
+96           7A        browse-view
+96           68        view                               # SHIFT + VIEW
+
+[lamps]
+# message    number    lamp              deck             value
+90-93        0B,47     play              1-4
+90-93        0C,48     cue               1-4
+90-93        10,4C     loop-in           1-4
+90-93        11,4D     loop-out          1-4
+90-93        14        beat-loop         1-4              4
+90-93        50        loop              1-4
+90-93        54        headphones        1-4
+90-93        35        quantize          1-4
+90-93        40        slip              1-4
+90-93        17        vinyl             1-4
+90-93        15,38     reverse           1-4
+90-93        58        sync              1-4
+90-93        5C        master            1-4
+90-93        65        key-sync          1-4
+90-93        1A        master-tempo      1-4
+94           46,4D     fx-on
+94           43        always            on=00
+94           66        fx-auto
+94           6B        fx-tap
+9F           00-03     loaded            1-4
+9F           14-17     always            on=7F                                    # jog displays count the time down
+96           00-05     color-fx          space,dub-echo,crush,pitch,noise,filter
+97-9E        00-07     hot-cue           1,1,2,2,3,3,4,4  1-8                             # every pad in one color, 7F
+B0-B3        02        level             1-4              # only if the channel input is PC-A or PC-B

@@ -15,10 +15,10 @@ const ActInfo ACTS[] = {
     {"browse-turn", Act::BROWSE_TURN, TURN}, {"zoom", Act::ZOOM, TURN}, {"jog-turn", Act::JOG_TURN, TURN, true}, {"jog-touch", Act::JOG_TOUCH, HELD, true},
     {"play", Act::PLAY, BUTTON, true}, {"cue", Act::CUE, HELD, true}, {"to-start", Act::TO_START, BUTTON, true}, {"track-search", Act::TRACK_SEARCH, BUTTON, true, STEP}, {"fast-search", Act::FAST_SEARCH, HELD, true, STEP},
     {"sync", Act::SYNC, BUTTON, true}, {"master", Act::MASTER, BUTTON, true}, {"loop-in", Act::LOOP_IN, BUTTON, true}, {"loop-out", Act::LOOP_OUT, BUTTON, true},
-    {"loop-half", Act::LOOP_HALF, BUTTON, true}, {"loop-double", Act::LOOP_DOUBLE, BUTTON, true}, {"loop-toggle", Act::LOOP_TOGGLE, BUTTON, true, BEATS}, {"reloop", Act::RELOOP, BUTTON, true},
+    {"loop-half", Act::LOOP_HALF, BUTTON, true}, {"loop-double", Act::LOOP_DOUBLE, BUTTON, true}, {"loop-in-half", Act::LOOP_IN_HALF, BUTTON, true}, {"loop-out-double", Act::LOOP_OUT_DOUBLE, BUTTON, true}, {"cue-call", Act::CUE_CALL, BUTTON, true, STEP}, {"loop-toggle", Act::LOOP_TOGGLE, BUTTON, true, BEATS}, {"reloop", Act::RELOOP, BUTTON, true},
     {"quantize", Act::QUANTIZE, BUTTON, true}, {"slip", Act::SLIP, BUTTON, true}, {"vinyl", Act::VINYL, BUTTON, true}, {"slip-reverse", Act::SLIP_REVERSE, HELD, true}, {"reverse", Act::REVERSE, BUTTON, true},
     {"headphones", Act::HEADPHONES, BUTTON, true}, {"master-tempo", Act::MASTER_TEMPO, BUTTON, true}, {"key-sync", Act::KEY_SYNC, BUTTON, true}, {"key-reset", Act::KEY_RESET, BUTTON, true},
-    {"tempo-range", Act::TEMPO_RANGE, BUTTON, true}, {"crossfader-side", Act::XF_SIDE, BUTTON, true, SIDE}, {"hot-cue", Act::HOT_CUE, HELD, true, COUNT, HOTS}, {"hot-cue-delete", Act::HOT_CUE_DELETE, HELD, true, COUNT, HOTS},
+    {"tempo-range", Act::TEMPO_RANGE, BUTTON, true}, {"tempo-reset", Act::TEMPO_RESET, BUTTON, true}, {"crossfader-side", Act::XF_SIDE, BUTTON, true, SIDE}, {"hot-cue", Act::HOT_CUE, HELD, true, COUNT, HOTS}, {"hot-cue-delete", Act::HOT_CUE_DELETE, HELD, true, COUNT, HOTS},
     {"beat-jump", Act::BEAT_JUMP, BUTTON, true, JUMP}, {"beat-loop", Act::BEAT_LOOP, BUTTON, true, BEATS}, {"show-deck", Act::SHOW_DECK, BUTTON, true}, {"switch-deck", Act::SWITCH_DECK, BUTTON, true}, {"shift", Act::SHIFT, HELD},
     {"fx-on", Act::FX_ON, HELD}, {"fx-toggle", Act::FX_TOGGLE, BUTTON}, {"fx-next", Act::FX_NEXT, BUTTON, false, STEP}, {"fx-level-step", Act::FX_LEVEL_STEP, BUTTON, false, STEP}, {"fx-target", Act::FX_TARGET, BUTTON, false, TARGET}, {"fx-select", Act::FX_SELECT, BUTTON, false, COUNT, 14}, {"fx-beat", Act::FX_BEAT, BUTTON, false, STEP},
     {"fx-tap", Act::FX_TAP, BUTTON}, {"fx-auto", Act::FX_AUTO, BUTTON}, {"color-fx", Act::COLOR_FX, HELD, false, CFX}, {"color-fx-select", Act::COLOR_FX_SELECT, BUTTON, false, CFX},
@@ -29,7 +29,7 @@ const LampInfo LAMPS[] = {
     {"always", Show::ALWAYS}, {"play", Show::PLAY, true}, {"deck-shown", Show::SHOWN, true}, {"cue", Show::CUE, true}, {"loaded", Show::LOADED, true}, {"headphones", Show::HEADPHONES, true}, {"loop", Show::LOOP, true},
     {"loop-in", Show::LOOP_IN, true}, {"loop-out", Show::LOOP_OUT, true}, {"beat-loop", Show::BEAT_LOOP, true, BEATS}, {"beat-loop-pad", Show::BEAT_LOOP_PAD, true, BEATS}, {"hot-cue", Show::HOT_CUE, true, COUNT, HOTS},
     {"quantize", Show::QUANTIZE, true}, {"slip", Show::SLIP, true}, {"slip-running", Show::SLIPPING, true}, {"vinyl", Show::VINYL, true}, {"reverse", Show::REVERSE, true}, {"sync", Show::SYNC, true}, {"master", Show::MASTER, true},
-    {"master-tempo", Show::MASTER_TEMPO, true}, {"key-sync", Show::KEY_SYNC, true}, {"level", Show::LEVEL, true}, {"level-above", Show::LEVEL_ABOVE, true, DB}, {"fx-on", Show::FX_ON}, {"fx-auto", Show::FX_AUTO}, {"fx-tap", Show::FX_TAP},
+    {"master-tempo", Show::MASTER_TEMPO, true}, {"key-sync", Show::KEY_SYNC, true}, {"level", Show::LEVEL, true}, {"level-above", Show::LEVEL_ABOVE, true, DB}, {"fx-on", Show::FX_ON}, {"fx-auto", Show::FX_AUTO}, {"fx-tap", Show::FX_TAP}, {"color-fx", Show::COLOR_FX, false, CFX},
 };
 
 using Words = std::vector<std::string>;
@@ -109,7 +109,7 @@ std::vector<double> values(const std::string& s, Val k, int max)
         if (k == JUMP) v.push_back(w[0] == '-' ? -fraction(w.substr(1)) : fraction(w));
         if (k == DB) v.push_back(decibel(w));
         if (k == SIDE) v.push_back(pick(w, {"a", "thru", "b"}));
-        if (k == CFX) v.push_back(pick(w, {"dub-echo", "pitch", "noise", "filter"}));
+        if (k == CFX) v.push_back(pick(w, {"dub-echo", "pitch", "noise", "filter", "space", "crush"}));
         if (k == TARGET) { double t = pick(w, {"1", "2", "3", "4", "master", "none"}); v.push_back(t > DECKS ? -1 : t); }
     }
     return v;
@@ -167,8 +167,15 @@ void device(Mapping& m, const std::string& s)
             m.scale.push_back(s);
         }
     } else if (k == "unlock" || k == "jog-wheels" || k == "jog-displays" || k == "fx-display" || k == "hot-cue-colors") {
-        if (v != "ddj-1000") bad("there is no code for " + mark(v) + " yet, only for ddj-1000. Leave the line out if the controller does not need it");
+        const bool flx = v == "ddj-flx10" && k != "hot-cue-colors";
+        if (v != "ddj-1000" && !flx) bad("there is no code for " + mark(v) + " yet, only for ddj-1000" + (k == "hot-cue-colors" ? "" : " and ddj-flx10") + ". Leave the line out if the controller does not need it");
+        const Model want = flx ? Model::FLX10 : Model::DDJ1000;
+        if ((m.unlock || m.jog_hid || m.jog_displays || m.fx_display || m.cue_colors) && m.model != want) bad("all these parts have to name the same controller");
+        m.model = want;
         (k == "unlock" ? m.unlock : k == "jog-wheels" ? m.jog_hid : k == "jog-displays" ? m.jog_displays : k == "fx-display" ? m.fx_display : m.cue_colors) = true;
+    } else if (k == "jog-info") {
+        if (v != "ddj-flx10") bad("there is no code for " + mark(v) + " yet, only for ddj-flx10. Leave the line out if the controller does not need it");
+        m.jog_info = true;
     } else bad("unknown key " + mark(k));
 }
 
@@ -319,7 +326,7 @@ std::string Mapping::missing() const
     return list({{jog_hid || has(*this, {Act::JOG_TURN}), "jog wheels"}, {deck34, "decks 3 and 4"}, {has(*this, {Act::BROWSE_TURN}), "browse knob"}, {has(*this, {Act::TRIM}), "trim"}, {has(*this, {Act::HIGH, Act::MID, Act::LOW}), "EQ"},
                  {has(*this, {Act::CROSSFADER}), "crossfader"}, {has(*this, {Act::HEADPHONES}), "headphone cue"}, {has(*this, {Act::SYNC}), "sync"}, {has(*this, {Act::HOT_CUE}), "hot cues"}, {has(*this, {Act::LOOP_IN, Act::LOOP_TOGGLE, Act::BEAT_LOOP}), "loops"},
                  {has(*this, {Act::BEAT_JUMP}), "beat jump"}, {has(*this, {Act::SLIP}), "slip"}, {has(*this, {Act::MASTER_TEMPO}), "Master Tempo button"}, {has(*this, {Act::KEY_SYNC}), "Key Sync"}, {has(*this, {Act::FX_ON, Act::FX_TOGGLE}), "Beat FX"}, {has(*this, {Act::COLOR}), "Color FX"},
-                 {!lamps.empty(), "lamps"}, {std::any_of(lamps.begin(), lamps.end(), [](const Lamp& l) { return l.show == Show::LEVEL || l.show == Show::LEVEL_ABOVE; }), "level meters"}, {jog_displays, "jog displays"}, {fx_display, "Beat FX display"}});
+                 {!lamps.empty(), "lamps"}, {std::any_of(lamps.begin(), lamps.end(), [](const Lamp& l) { return l.show == Show::LEVEL || l.show == Show::LEVEL_ABOVE; }), "level meters"}, {jog_displays, jog_info ? "waveform and cover on the jog displays" : "jog displays"}, {fx_display, "Beat FX display"}});
 }
 
 // ---- Mitlesen ----
@@ -358,4 +365,79 @@ std::string MidiMonitor::midi(uint8_t st, uint8_t n, uint8_t v, double now)
     else if (t == 0x90 || t == 0x80) snprintf(b, sizeof b, "            # %02X %02X released\n", 0x90 | (st & 15), n);
     else snprintf(b, sizeof b, "            # %02X %02X %02X, cannot be used in the file\n", st, n, v);
     return s + b;
+}
+
+std::string Mapping::label(const Assign& a)
+{
+    for (auto& i : ACTS) if (i.act == a.act) {
+        std::string s = i.name;
+        char b[40];
+        if (i.val != NO) { snprintf(b, sizeof b, " %g", a.val); s += b; }
+        if (i.deck) { snprintf(b, sizeof b, a.deck > 3 ? ", chosen deck" : ", deck %d", a.deck + 1); s += b; }
+        return s;
+    }
+    return "";
+}
+
+std::string NameMonitor::midi(uint8_t st, uint8_t n, uint8_t v, double now)
+{
+    if (st >= 0xF0) return "";
+    const int t = st & 0xF0, ch = st & 15;
+    const bool knob = t == 0xB0, on = t != 0x80 && v;
+    char b[120];
+    const Assign& a = t == 0x80 || t == 0x90 || knob ? m_.find(shift_, knob, ch, n & 127) : m_.at[0];
+    if (!(t == 0x80 || t == 0x90 || knob) || a.act == Act::NONE) {
+        snprintf(b, sizeof b, "%02X %02X", t == 0x80 ? 0x90 | ch : st, n);
+        // Das untere Byte eines Reglers und jede weitere Meldung desselben Reglers sagen nichts Neues
+        if ((!knob && !on) || (knob && !seen_.insert(b).second)) return "";
+        return std::string("  ??   ") + b + "  not in the controller file\n";
+    }
+    if (a.act == Act::SHIFT) shift_ = on;
+    if (a.part == 2) return "";
+    if (!knob) {
+        if (!on) return "";
+        seen_.insert(Mapping::label(a));
+        return "  ok   " + Mapping::label(a) + "\n";
+    }
+    auto [it, fresh] = moves_.insert({Mapping::slot(shift_, true, ch, n), Move{&a, now, v, v, v, 0}});
+    Move& m = it->second;
+    m.last = now;
+    m.lo = std::min(m.lo, (int)v);
+    m.hi = std::max(m.hi, (int)v);
+    m.v = v;
+    if (a.back) { const int d = a.back == 0x7F ? (v >= 64 ? v - 128 : v) : a.back == 0x3F ? v - 64 : (v >= 64 ? 64 - v : v); m.sum += a.reversed ? -d : d; }
+    return "";
+}
+std::string NameMonitor::flush(double now)
+{
+    std::string s;
+    for (auto it = moves_.begin(); it != moves_.end();) {
+        const Move& m = it->second;
+        if (now - m.last < 0.4) { ++it; continue; }
+        const std::string name = Mapping::label(*m.a);
+        char b[120];
+        if (m.a->back) snprintf(b, sizeof b, "  %s %ld steps\n", m.sum < 0 ? "backward" : "forward", labs(m.sum));
+        else snprintf(b, sizeof b, "  now at %.0f %%%s\n", (m.a->reversed ? 127 - m.v : m.v) / 1.27, m.lo <= 1 && m.hi >= 126 ? ", whole way" : "");
+        s += "  ok   " + name + b;
+        seen_.insert(name);
+        it = moves_.erase(it);
+    }
+    return s;
+}
+std::string NameMonitor::open() const
+{
+    static const std::set<Act> need = {Act::TEMPO, Act::TRIM, Act::HIGH, Act::MID, Act::LOW, Act::FADER, Act::COLOR, Act::CROSSFADER, Act::MASTER_LEVEL, Act::HP_MIX, Act::HP_LEVEL, Act::FX_LEVEL,
+        Act::BROWSE_TURN, Act::BROWSE_PRESS, Act::JOG_TURN, Act::JOG_TOUCH, Act::PLAY, Act::CUE, Act::SYNC, Act::LOOP_IN, Act::LOOP_OUT, Act::HEADPHONES, Act::HOT_CUE, Act::SHIFT};
+    std::vector<std::string> v;
+    for (auto& a : m_.at) {
+        // Deck 3 und 4 haben eigene Mixer-Kanäle, die Deck-Tasten sind dieselben wie bei 1 und 2
+        const bool mixer = a.act == Act::TRIM || a.act == Act::HIGH || a.act == Act::MID || a.act == Act::LOW || a.act == Act::FADER || a.act == Act::COLOR || a.act == Act::HEADPHONES;
+        if (!need.count(a.act) || a.part == 2 || (a.deck > 1 && !mixer)) continue;
+        const std::string s = Mapping::label(a);
+        if (!seen_.count(s) && std::find(v.begin(), v.end(), s) == v.end()) v.push_back(s);
+    }
+    std::sort(v.begin(), v.end());
+    std::string s;
+    for (auto& x : v) s += (s.empty() ? "" : " | ") + x;
+    return s;
 }

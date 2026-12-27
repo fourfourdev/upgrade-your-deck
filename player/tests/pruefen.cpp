@@ -15,6 +15,8 @@
 #include "ddj/jogscreen.h"
 #include "ddj/leds.h"
 #include "app/control.h"
+#include "app/diagnose.h"
+#include "ddj/joginfo.h"
 #include "ddj/fxscreen.h"
 #include "app/beatfx_ctl.h"
 #include "library/library.h"
@@ -233,6 +235,8 @@ static void test_core()
             auto r = fresh(); r->run(1.03); r->d.send(Deck::LOOP_IN); r->run(1.7); r->d.send(Deck::LOOP_OUT); r->run(0.1);
             check(r->d.loop_on && on_beat(r->d.loop_in) < 1e-6 && on_beat(r->d.loop_out) < 1e-6, "LOOP IN und OUT rasten auf Schläge ein");
             r->d.send(Deck::BEAT_JUMP, 8); r->run(0.1); check(r->d.loop_on && r->d.pos >= r->d.loop_in && r->d.pos < r->d.loop_out && r->d.loop_in > 4, "Beat Jump nimmt den Loop mit");
+            r->d.send(Deck::CUE_CALL, 7.25); r->run(0.5); bool c = !r->d.playing && !r->d.loop_on && fabs(r->d.pos - 7.25) < 1e-6 && fabs(r->d.cue - 7.25) < 1e-6;
+            r->d.send(Deck::PLAY); r->run(1); check(c && r->d.playing && r->d.pos > 8, "CUE CALL: springt hin und wartet, PLAY geht von da weiter");
         }
         {
             auto r = fresh(); r->run(1.2); double p = r->d.pos, t = r->d.pos_t; r->d.send(Deck::BEAT_JUMP, 16); r->run(0.5);
@@ -582,6 +586,12 @@ static void test_mapping(const std::string& data)
         uint8_t h[64] = {0, 0x20, 0x0F}; c.hid(h, 64, now_s()); ok &= !p.deck[0]->platter.touched();
         check(ok, "Berührung über MIDI, Deck wählen, HID bleibt ohne jog-wheels aus");
 
+        m = Mapping::load(upath(CONTROLLERS "/ddj-flx10.txt"), e); c.use(&m);      // so aufgenommen: 7F beim Einschalten, 00 erst beim Ausschalten oder Wechseln
+        c.midi(0x96, 5, 0x7F); ok = e.empty() && x.ch[0].cfx_type == CFX_FILTER; c.midi(0x96, 5, 0); c.midi(0x96, 4, 0x7F); ok &= x.ch[0].cfx_type == CFX_NOISE; c.midi(0x96, 4, 0); ok &= x.ch[0].cfx_type == -1;
+        check(ok, "Color FX am DDJ-FLX10: ein Druck an, ein Druck aus");
+        p.fx.on(false); c.midi(0x94, 0x46, 0x7F); ok = p.fx.is_on(); c.midi(0x94, 0x47, 0x7F); c.midi(0x94, 0x47, 0); ok &= p.fx.is_on(); c.midi(0x94, 0x46, 0); ok &= !p.fx.is_on();
+        check(ok, "Beat FX am DDJ-FLX10: das Gerät meldet den Zustand");
+
         // ein einfaches Gerät: zwei Seiten für vier Decks, SHIFT als eigene Taste, Endlosregler, Beat FX auf den Pads
         m = Mapping::parse(HEAD + "90 3F shift\n90 48 switch-deck left\n90 54 headphones left\n90 36 jog-touch left\nB0 13 fader left\nB0 04 trim left back-41\nB0 07 high left back-3F reversed\nB0 08 low left back-7F\n"
                            "shift B0 13 fx-level\nshift 90 54 headphones 4\nshift 90 36 fx-on\n97 00 fx-toggle\n97 01-02 fx-next -1,1\n97 03-04 fx-level-step -1,1\n97 05 fx-target 2\n97 06 color-fx-select noise\nshift 97 01-02 fx-beat -1,1\n", "t", e);
@@ -605,7 +615,7 @@ static void test_mapping(const std::string& data)
         const std::string f = p.fx.name();
         tap(0x97, 0); ok = p.fx.is_on(); tap(0x97, 0); ok &= !p.fx.is_on(); tap(0x97, 2); ok &= f != p.fx.name(); tap(0x97, 1); ok &= f == p.fx.name(); tap(0x97, 1); tap(0x97, 1); ok &= std::string(p.fx.name()) == "MOBIUS TRI"; tap(0x97, 2); tap(0x97, 2);
         for (int i = 0; i < 3; i++) tap(0x97, 4);
-        ok &= fabs(p.mix.fx.level - 0.3f) < 1e-5; tap(0x97, 3); ok &= fabs(p.mix.fx.level - 0.2f) < 1e-5; tap(0x97, 5); ok &= p.mix.fx_target == 1; tap(0x97, 6); ok &= x.ch[3].cfx_type == CFX_NOISE;
+        ok &= fabs(p.mix.fx.level - 0.3f) < 1e-5; tap(0x97, 3); ok &= fabs(p.mix.fx.level - 0.2f) < 1e-5; tap(0x97, 5); ok &= p.mix.fx_target == 1; tap(0x97, 6); ok &= x.ch[3].cfx_type == CFX_NOISE; tap(0x97, 6); ok &= x.ch[3].cfx_type == -1 && x.ch[0].cfx_type == -1; tap(0x97, 6); ok &= x.ch[0].cfx_type == CFX_NOISE;
         const std::string b0 = p.fx.value(); c.midi(0x90, 0x3F, 0x7F); tap(0x97, 2); c.midi(0x90, 0x3F, 0); ok &= b0 != p.fx.value();
         check(ok, "Beat FX und Color FX ganz auf Pads");
         check(m.needed() == "play, cue, tempo, load" && m.missing().find("crossfader") != std::string::npos, "fehlende Bedienung wird genannt");
@@ -661,15 +671,18 @@ static void test_jog(const std::string& dir, const std::string& stick)
 {
     Library L;
     if (!L.open(stick)) { check(false, "Stick lesen"); return; }
+    auto beats_of = [](Bytes b) { b.resize(std::min(b.size(), size_t(2 + 4 * (b[0] | b[1] << 8)))); return b; };
     std::map<Bytes, std::vector<uint32_t>> by_grid;
-    for (auto& [id, t] : L.tracks()) { auto g = jog::grid(1, L.anlz(t).beats); Bytes k; for (auto& r : g) k.insert(k.end(), r.begin() + 6, r.end()); by_grid[k].push_back(id); }
-    int n_wave = 0, n_wave_ok = 0, n_grid = 0, n_grid_ok = 0, n_cov = 0, n_cov_ok = 0, n_cue = 0, n_cue_ok = 0, n_mark = 0, n_mark_ok = 0, n_live = 0, n_live_ok = 0, n_hs = 0, n_hs_ok = 0;
+    for (auto& [id, t] : L.tracks()) { auto g = jog::grid(1, L.anlz(t).beats); Bytes k; for (auto& r : g) k.insert(k.end(), r.begin() + 6, r.end()); by_grid[beats_of(k)].push_back(id); }
+    int n_wave = 0, n_wave_ok = 0, n_grid = 0, n_grid_ok = 0, n_cov = 0, n_cov_ok = 0, n_cue = 0, n_cue_ok = 0, n_mark = 0, n_mark_ok = 0, n_live = 0, n_live_ok = 0, n_hs = 0, n_hs_ok = 0, n_empty = 0, n_empty_ok = 0;
     std::map<int, int> diff;
     for (auto& e : fs::directory_iterator(upath(dir))) {
         if (e.path().extension() != ".bin") continue;
         auto recs = load_cap(e.path());
         std::map<int, std::vector<Report>> part;        // Deck << 8 | Typ
         std::vector<uint32_t> cur[5];
+        std::map<int, Reports> done;
+        std::vector<Reports> want[5], over[5];  // die Waveforms enden erst nach dem Beatgrid
         Bytes sx[4], challenge;
         for (auto& r : recs) {
             if ((r.kind == 1 || r.kind == 3) && r.d.size() >= 4)
@@ -688,9 +701,10 @@ static void test_jog(const std::string& dir, const std::string& stick)
                     }
                     s.clear();
                 }
-            if (r.kind != 0 || r.d.size() != 64) continue;
-            Report p;
-            memcpy(p.data(), r.d.data(), 64);
+            if (r.kind != 0 || (r.d.size() != 64 && r.d.size() != 128)) continue;
+            const Report p = r.d;
+            const bool flx = p.size() == 128;
+            const Model M = flx ? Model::FLX10 : Model::DDJ1000;
             int dk = p[0] >> 4, ty = p[1];
             if (ty == 0x21) {
                 if (!p[58] || p[61] != 0x0d) continue;
@@ -700,10 +714,11 @@ static void test_jog(const std::string& dir, const std::string& stick)
                 l.loaded = true; l.touched = p[3] & 0x10; l.on_air = p[3] & 2; l.master = p[5] & 0x80; l.sync = p[5] & 0x10; l.paused_off_cue = p[2] & 2; l.loop_on = p[10] != 0; l.loop_len = p[10]; l.loop_set = p[9] & 8;
                 l.range = p[4] >> 4; l.pos_ms = ck(11); l.dur_ms = ck(15); l.in_ms = m3(25); l.out_ms = m3(28); l.cue_ms = m3(31);
                 l.bpm = p[21] + (p[22] >> 4) / 10.0; l.orig_bpm = p[38] + (p[39] >> 4) / 10.0; l.pct = (int16_t)(p[23] | p[24] << 8) / 100.0; l.key = p[60];
-                Report q = jog::live(dk, l);
+                if (flx) { l.fader_up = p[3] & 2; l.master_tempo = p[4] & 4; l.bpm = p[21] + (p[22] >> 4) / 10.0 + (p[49] >> 4) / 100.0; l.cue_ms = m3(31); }
+                Report q = jog::live(dk, l, M);
                 n_live++;
                 bool same = true;
-                for (int i = 0; i < 64; i++) if (p[i] != q[i]) { same = false; diff[i]++; }
+                for (int i = 0; i < (int)p.size(); i++) if (p[i] != q[i] && !(flx && p[58] == 3 && i >= 55 && i <= 59)) { same = false; diff[i]++; }        // 3: rekordbox markiert dort den Hot Cue statt des Cue-Punkts
                 n_live_ok += same;
                 continue;
             }
@@ -715,6 +730,34 @@ static void test_jog(const std::string& dir, const std::string& stick)
             for (auto& x : v) body.insert(body.end(), x.begin() + 6, x.end());
             bool empty = std::all_of(body.begin(), body.end(), [](uint8_t c) { return !c; });
             if (dk < 1 || dk > 4) continue;
+            if (flx) {                              // hier kommt das Beatgrid zuletzt: erst sammeln, dann alles zu diesem Track vergleichen
+                done[dk << 8 | ty] = v;
+                bool known = false;
+                Reports start = jog::hello(dk);
+                for (size_t i = 0; i + v.size() <= start.size(); i++) known |= std::equal(v.begin(), v.end(), start.begin() + i);
+                if (empty || known) { n_empty++; n_empty_ok += known; continue; }
+                if (ty != 0x2F) continue;
+                n_grid++;
+                auto g = by_grid.find(beats_of(body));
+                if (g == by_grid.end()) continue;
+                bool ok[8] = {false};
+                for (uint32_t id : g->second) {
+                    const TrackInfo& t = *L.track(id);
+                    Anlz a = L.anlz(t);
+                    const Bytes& c = done[dk << 8 | 0x30].at(0);
+                    const uint32_t dur = c[6] * 60000 + c[7] * 1000 + (c[8] | c[9] << 8);
+                    const jog::Hot none[8];
+                    ok[0] |= jog::grid(dk, a.beats, M) == v;
+                    ok[1] |= jog::cover(dk, L.cover(t, false), M) == done[dk << 8 | 0x2B];
+                    ok[2] |= jog::big_cover(dk, L.cover(t, true)) == done[dk << 8 | 0x33];
+                    over[dk].push_back(jog::overview(dk, a.pwv6));
+                    ok[4] |= jog::cues(dk, dur, none, M) == done[dk << 8 | 0x30];
+                    ok[5] |= jog::marks(dk, dur, M) == done[dk << 8 | 0x2D];
+                    want[dk].push_back(jog::detail(dk, a.pwv7));
+                }
+                n_grid_ok += ok[0]; n_cov += 2; n_cov_ok += ok[1] + ok[2]; n_cue++; n_cue_ok += ok[4]; n_mark++; n_mark_ok += ok[5];
+                continue;
+            }
             if (ty == 0x2F) { cur[dk].clear(); if (!empty) { n_grid++; auto g = by_grid.find(body); if (g != by_grid.end()) { cur[dk] = g->second; n_grid_ok++; } } }
             else if (empty) { Reports z = ty == 0x2C ? jog::wave(dk, {}) : ty == 0x2B ? jog::cover(dk, {}) : ty == 0x2D ? jog::marks(dk, 0) : jog::cues(dk, 0, std::array<jog::Hot, 8>{}.data()); if (z != v) { check(false, "leerer Bericht"); } }
             else if (ty == 0x2D) { n_mark++; n_mark_ok += jog::marks(dk, body[0] * 60000 + body[1] * 1000 + (body[2] | body[3] << 8)) == v; }
@@ -732,7 +775,9 @@ static void test_jog(const std::string& dir, const std::string& stick)
                 if (ty == 0x30) n_cue++, n_cue_ok += ok;
             }
         }
+        for (int d = 1; d <= 4; d++) if (!want[d].empty()) { n_wave += 2; n_wave_ok += std::count(over[d].begin(), over[d].end(), done[d << 8 | 0x37]) > 0; n_wave_ok += std::count(want[d].begin(), want[d].end(), done[d << 8 | 0x38]) > 0; }
     }
+    if (n_empty) printf("Startfolge %d/%d, ", n_empty_ok, n_empty);
     printf("Freischaltung %d/%d, Beatgrid %d/%d, Waveform %d/%d, Cover %d/%d, Hot Cues %d/%d, Marken %d/%d, Status %d/%d\n", n_hs_ok, n_hs, n_grid_ok, n_grid, n_wave_ok, n_wave, n_cov_ok, n_cov, n_cue_ok, n_cue, n_mark_ok, n_mark, n_live_ok, n_live);
     for (auto& [i, n] : diff) printf("   Statusbyte %d weicht %d-mal ab\n", i, n);
 }
@@ -843,6 +888,104 @@ static void test_hotfile(const std::string& root, const std::string& work)
     check(with_hot_cue(cut, true, c).empty() && with_hot_cue(junk, true, c).empty() && with_hot_cue({}, true, c).empty(), "beschädigte Dateien werden nicht angefasst");
 }
 
+// ---- Aufnahme eines unbekannten Controllers ----
+static void test_diagnose()
+{
+    printf("Diagnose\n");
+    std::vector<std::string> e;
+    {
+        NameMonitor n(Mapping::load(upath(CONTROLLERS "/ddj-flx10.txt"), e));
+        const std::string before = n.open();
+        bool ok = e.empty() && n.midi(0x90, 0x0B, 127, 1) == "  ok   play, deck 1\n" && n.midi(0x90, 0x0B, 0, 1).empty();
+        for (int i = 127; i >= 0; i--) ok &= n.midi(0xB1, 0x13, (uint8_t)i, 1).empty() && n.midi(0xB1, 0x33, 0, 1).empty();
+        for (int i = 0; i < 10; i++) n.midi(0xB0, 0x22, 0x3E, 1);
+        ok &= n.flush(1.1).empty();
+        const std::string s = n.flush(2);
+        ok &= s.find("jog-turn, deck 1  backward 20 steps") != std::string::npos && s.find("fader, deck 2  now at 0 %, whole way") != std::string::npos;
+        ok &= n.midi(0x9F, 0x7E, 127, 2).find("??   9F 7E") != std::string::npos && n.midi(0xF8, 0, 0, 2).empty();
+        ok &= before.find("play, deck 1") != std::string::npos && n.open().find("play, deck 1") == std::string::npos && n.open().find("play, deck 2") != std::string::npos;
+        if (!ok) printf("%s%s\n", s.c_str(), n.open().c_str());
+        check(ok, "freier Modus: Name, Stellung, Richtung und was noch fehlt");
+    }
+    {
+        const Bytes b = slurp(upath(CONTROLLERS "/../diagnose/steps.txt"));
+        const auto s = Diagnose::parse(std::string(b.begin(), b.end()), e);
+        for (auto& x : e) printf("    %s\n", x.c_str());
+        check(e.empty() && s.size() > 100, "Schrittliste ist lesbar, Schritte", (double)s.size());
+        // Jede Aktion muss es in den Controller-Dateien geben
+        std::string f = "[device]\nname = T\nmidi = T\naudio = T\njog-steps = 100\n[controls]\n";
+        int n = 0;
+        for (auto& x : s) if (!x.action.empty()) { char r[20]; snprintf(r, sizeof r, "B%X %02X ", n / 128, n % 128); f += r + x.action + "\n"; n++; }
+        std::vector<std::string> bad;
+        Mapping::parse(f, "steps", bad);
+        for (auto& x : bad) printf("    %s\n", x.c_str());
+        check(bad.empty() && n > 60, "alle Aktionen der Schrittliste sind bekannt", n);
+        Diagnose::parse("wrong x | y\nbutton play 1\n", e);
+        check(e.size() == 2, "Fehler in der Schrittliste werden gemeldet");
+    }
+    e.clear();
+    {
+        // Jog-Anzeige des DDJ-FLX10 über MIDI, Werte aus der öffentlichen Liste
+        std::map<int, int> L; int sent = 0;
+        JogInfo j([&](uint8_t s, uint8_t n, uint8_t v) { L[s << 8 | n] = v; sent++; });
+        jog::Live l; l.loaded = true; l.bpm = 145; l.pos_ms = 83450; l.dur_ms = 326000; l.cue_ms = 900; l.key = 0x82; l.master = true; l.pct = -6;
+        for (int i = 0; i < 4; i++) j.update(1, i, l, true);
+        auto v14 = [&](int n) { return L[0xBF00 | n] * 128 + L[0xBF00 | (n + 0x20)]; };
+        bool ok = v14(0x14) == 1450 && v14(0x17) == 1450 && v14(0x18) == 940 && v14(0x1C) == 180 && v14(0x10) == 83450 % 1800 / 5 && L[0xBF42] == 4 && L[0xBF43] == 2 && L[0xBF49] == 2 && L[0x9F14] == 0x7F && L[0xB349] == 2 && L[0xB04A] == 0x0D && L[0x9F18] == 0x7F && L[0x9F1C] == 0 && L[0x9F5D] == 0;
+        const int n = sent;
+        for (int i = 0; i < 4; i++) j.update(2, i, l, true);
+        ok &= sent == n;                                // unverändert: nichts senden
+        l.loaded = false; j.update(3, 0, l, true); ok &= L[0x9F5D] == 0x7F && sent == n + 1;
+        check(ok, "Jog-Anzeige DDJ-FLX10: Werte nach Liste, nur Änderungen");
+    }
+    Diagnose d(Diagnose::parse("[A]\nrest | r\nbutton shift | SHIFT\nbutton play 1 | PLAY\nbutton cue 1 | CUE\nturn jog-turn 1 | JOG\nknob tempo 1 | TEMPO\nknob fader 1 | FADER\nbutton to-start 1 | SHIFT + CUE\nbutton master 1 | SHIFT + SYNC\nbutton fx-on | FX\nturn browse-turn | BROWSE\nbutton sync 1 | SYNC\n", e));
+    double t = 1;
+    auto m = [&](int s, int n, int v) { d.midi((uint8_t)s, (uint8_t)n, (uint8_t)v, t += 0.01); };
+    auto next = [&](double wait) { const bool r = d.done(t + wait); if (r) d.go(d.at() + 1, t += wait); return r; };
+    d.go(0, t);
+    m(0xBF, 0x01, 5);                                   // kommt ständig von allein
+    bool ok = !d.done(t + 1) && next(3.5);
+    m(0xBF, 0x01, 6); ok &= !d.done(t + 9);
+    m(0x90, 0x3F, 127); ok &= !d.done(t + 1); m(0x80, 0x3F, 0); ok &= next(0.6);
+    m(0x90, 0x0B, 127); m(0x90, 0x0B, 0); ok &= !d.done(t + 0.3); m(0xBF, 0x01, 7); ok &= next(0.6);
+    m(0x90, 0x0C, 127); m(0x90, 0x0C, 0); ok &= next(0.6);
+    check(ok, "Tasten: weiter nach dem Loslassen, Hintergrundmeldungen stören nicht");
+    m(0x90, 0x36, 127); for (int i = 0; i < 1000; i++) m(0xB0, 0x22, 0x43); ok = !d.done(t + 9); d.go(d.at() + 1, t);
+    m(0xB0, 0x00, 64); m(0xB0, 0x20, 0);                // steht in der Mitte: beide Anschläge sind der ganze Weg
+    for (int i = 0; i < 16384; i += 100) { m(0xB0, 0x00, i >> 7); m(0xB0, 0x20, i & 127); if (i == 8000) ok &= !d.done(t + 5); }
+    m(0xB0, 0x00, 127); m(0xB0, 0x20, 127); ok &= next(1.1);
+    for (int i = 127; i >= 0; i--) m(0xB0, 0x13, i);
+    ok &= !d.done(t + 1.1) && next(2.6);                // stand schon oben: das war erst der halbe Weg
+    check(ok, "Regler: erst nach beiden Anschlägen weiter, Drehgeber nur mit Enter");
+    ok = d.draft({}).find("fader 1  reversed") != std::string::npos;
+    for (int i = 0; i < 128; i++) m(0xB0, 0x13, i);     // die zweite Hälfte kommt erst im nächsten Schritt
+    ok &= d.heard(d.at()).empty() && d.draft({}).find("fader 1  reversed") == std::string::npos;
+    check(ok, "Regler: Nachzügler zählen zum alten Schritt und berichtigen die Richtung");
+    m(0x90, 0x3F, 127); m(0x90, 0x0C, 127); m(0x90, 0x0C, 0); ok = !d.done(t + 1); m(0x90, 0x3F, 0); ok &= next(0.6);
+    m(0x90, 0x3F, 127); ok &= !d.done(t + 9); m(0x90, 0x5C, 127); m(0x90, 0x5C, 0); m(0x90, 0x3F, 0); ok &= next(0.6);
+    m(0x94, 0x46, 127); ok &= !d.done(t + 1) && next(2.6);
+    for (int i = 0; i < 5; i++) m(0xB6, 0x40, 0x7F);
+    const uint8_t sx[] = {0xF0, 0x01, 0xF7}; d.sysex(sx, 3); d.note("hello");
+    uint8_t h[4] = {0, 1, 2, 3}; ok &= d.hid(1, h, 4); ok &= !d.hid(1, h, 4); h[2] = 9; ok &= d.hid(1, h, 4);
+    d.go(d.at() + 1, t);
+    d.go(d.at() + 1, t);
+    d.midi(0x90, 1, 1, t);                              // nach dem letzten Schritt passiert nichts mehr
+    ok &= d.finished() && d.silent() == 1;
+    check(ok, "SHIFT halten, Taste mit Zustand, HID nur bei Änderung, Schritt ohne Antwort");
+    const std::string f = d.draft({"X", "X MIDI", "", "2B73:0001"}), r = d.report();
+    Mapping p = Mapping::parse(f, "draft", e);
+    for (auto& x : e) printf("    %s\n", x.c_str());
+    auto is = [&](bool sh, bool k, int ch, int n, Act a) { return p.find(sh, k, ch, n).act == a; };
+    ok = e.empty() && is(false, false, 0, 0x3F, Act::SHIFT) && is(false, false, 0, 0x0B, Act::PLAY) && is(false, false, 0, 0x0C, Act::CUE) && is(true, false, 0, 0x0C, Act::TO_START) && is(false, false, 0, 0x5C, Act::MASTER) && is(false, false, 4, 0x46, Act::FX_ON);
+    ok &= is(false, true, 0, 0x22, Act::JOG_TURN) && p.find(false, true, 0, 0x22).back == 0x3F && p.steps == 3000;
+    ok &= is(false, true, 0, 0, Act::TEMPO) && p.find(false, true, 0, 0x20).part == 2 && !p.find(false, true, 0, 0).reversed && p.find(false, true, 0, 0x13).act == Act::FADER && !p.find(false, true, 0, 0x13).reversed && p.find(false, true, 6, 0x40).reversed;
+    if (!ok) printf("%s", f.c_str());
+    check(ok, "Entwurf ist eine gültige Controller-Datei mit richtiger Belegung");
+    ok = r.find("F0 01 F7") != std::string::npos && r.find("note: hello") != std::string::npos && r.find("HID 1 bytes 2") != std::string::npos && r.find("nothing") != std::string::npos;
+    if (!ok) printf("%s", r.c_str());
+    check(ok, "Bericht enthält Systemnachricht, Notiz, HID und stumme Schritte");
+}
+
 int main(int c, char** v)
 {
     setvbuf(stdout, nullptr, _IONBF, 0);
@@ -853,6 +996,7 @@ int main(int c, char** v)
     if (m == "kern" || m == "tempo") test_stretch();
     if (m == "kern" || m == "klang") test_fx();
     if (m == "kern" || m == "deck" || m == "zeit" || m == "tempo" || m == "klang") ;
+    else if (m == "diagnose") test_diagnose();
     else if (m == "jog" && c > 3) test_jog(v[2], v[3]);
     else if (m == "belegung" && c > 2) test_mapping(v[2]);
     else if (m == "hotcues" && c > 3) test_hotfile(v[2], v[3]);

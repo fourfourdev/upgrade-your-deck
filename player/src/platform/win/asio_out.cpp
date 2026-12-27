@@ -112,6 +112,46 @@ extern "C" void asio_list(void)
     for (long i = 0; i < n; i++) printf("# audio = %s\n", names[i]);
 }
 
+extern "C" void asio_names(char *out, int len)
+{
+    char *names[32];
+    char store[32][64];
+    int at = 0;
+    CoInitialize(NULL);
+    for (int i = 0; i < 32; i++) names[i] = store[i];
+    long n = drivers()->getDriverNames(names, 32);
+    for (long i = 0; i < n && at < len; i++) at += snprintf(out + at, len - at, "%s\n", names[i]);
+}
+
+/* Auskunft über einen Treiber: Kanäle und Abtastraten. Spielt nichts und stellt nichts um. */
+extern "C" void asio_info(const char *name, char *out, int len)
+{
+    ASIODriverInfo info;
+    long nin = 0, no = 0, mn = 0, mx = 0, pref = 0, gran = 0;
+    ASIOSampleRate sr = 0;
+    int at = 0;
+    CoInitialize(NULL);
+    drivers();
+    if (!loadAsioDriver((char *)name)) { snprintf(out, len, "asio       = %s cannot be loaded\n", name); return; }
+    memset(&info, 0, sizeof(info));
+    info.asioVersion = 2;
+    info.sysRef = GetDesktopWindow();
+    if (ASIOInit(&info) != ASE_OK) { snprintf(out, len, "asio       = %s does not start: %s\n", name, info.errorMessage); return; }
+    ASIOGetChannels(&nin, &no);
+    ASIOGetBufferSize(&mn, &mx, &pref, &gran);
+    ASIOGetSampleRate(&sr);
+    at += snprintf(out + at, len - at, "asio       = %s: %ld in, %ld out, now %.0f Hz, 44100 %s, 48000 %s, buffer %ld (%ld to %ld)\n", name, nin, no, sr,
+                   ASIOCanSampleRate(44100.0) == ASE_OK ? "yes" : "NO", ASIOCanSampleRate(48000.0) == ASE_OK ? "yes" : "NO", pref, mn, mx);
+    for (long c = 0; c < no && at < len; c++) {
+        ASIOChannelInfo ci;
+        memset(&ci, 0, sizeof(ci));
+        ci.channel = c;
+        ci.isInput = ASIOFalse;
+        if (ASIOGetChannelInfo(&ci) == ASE_OK) at += snprintf(out + at, len - at, "asio out %ld = %s, sample type %ld\n", c + 1, ci.name, (long)ci.type);
+    }
+    ASIOExit();
+}
+
 extern "C" int asio_open(const char *part, const int *chs, int nch, AsioRender render, float *rate, int *block,
                          char *name_out, int name_len)
 {
