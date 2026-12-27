@@ -1,13 +1,14 @@
 #!/bin/bash
 # Checks the program on this Mac without a controller and without a stick. Takes about a minute. The result is in self-test.txt.
 cd "$(dirname "$0")" || exit 1
+export UYD_CONTROLLERS="$PWD/controllers"
 P=8799; U="http://127.0.0.1:$P"; T=$(mktemp -d); bad=0
 run() {
   echo "# $(date '+%Y-%m-%d %H:%M')  macOS $(sw_vers -productVersion 2>/dev/null) ($(sw_vers -buildVersion 2>/dev/null)), $(sysctl -n hw.model 2>/dev/null), $(uname -m)"
   res() { if [ "$1" = 0 ]; then echo "  ok      $2"; else echo "  FAILED  $2"; bad=$((bad + 1)); fi; }
   for part in deck tempo klang; do ./tests/pruefen $part; res $? "decks and sound ($part)"; done
   ./tests/pruefen zeit || echo '  NOTE    calculating took long at times, was the Mac busy?'
-  UYD_CONTROLLERS="$PWD/controllers" ./tests/pruefen belegung "$T"; res $? 'controller files'
+  ./tests/pruefen belegung "$T"; res $? 'controller files'
   ./player --check-controllers; res $? 'player reads the controller files'
   ./player --screens list; res $? 'the screens of this Mac'
   for how in --no-ddj --computer-audio; do
