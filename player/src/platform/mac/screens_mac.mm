@@ -155,7 +155,7 @@ bool alive(int port)
     close(s);
     return ok;
 }
-struct Win { std::string name, id; bool window = false; pid_t pid = 0; double since = 0; int wrong = 0, tries = 0; bool closed = false; };
+struct Win { std::string name, id; bool window = false; pid_t pid = 0; double since = 0; int wrong = 0, tries = 0; bool closed = false, good = false; };
 bool where(pid_t pid, CGRect& out)              // braucht keine Freigabe; das größte normale Fenster dieses Vorgangs, auch auf anderen Spaces
 {
     CFArrayRef l = CGWindowListCopyWindowInfo(kCGWindowListOptionAll | kCGWindowListExcludeDesktopElements, kCGNullWindowID);
@@ -200,7 +200,7 @@ void open(Win& w, const Scr& s, const std::string& chrome, const std::string& da
     posix_spawn_file_actions_addopen(&f, 2, "/dev/null", O_WRONLY, 0);
     if (posix_spawn(&w.pid, chrome.c_str(), &f, nullptr, p.data(), environ)) { w.pid = 0; w.closed = true; printf("Chrome could not be started\n"); }
     posix_spawn_file_actions_destroy(&f);
-    w.since = CFAbsoluteTimeGetCurrent(); w.wrong = 0;
+    w.since = CFAbsoluteTimeGetCurrent(); w.wrong = 0; w.good = false;
 }
 int keep(const std::string& file, const std::string& data, const std::string& chrome, int port, bool test)
 {
@@ -232,7 +232,12 @@ int keep(const std::string& file, const std::string& data, const std::string& ch
             if (!w.pid) { printf("Opening %s on %d,%d %d x %d\n", w.name.c_str(), s->x, s->y, s->w, s->h); open(w, *s, chrome, data, port); continue; }
             if (w.window || CFAbsoluteTimeGetCurrent() - w.since < 6) continue;
             CGRect r;
-            if (!where(w.pid, r) || fills(*s, (int)r.origin.x, (int)r.origin.y, (int)r.size.width, (int)r.size.height)) { w.wrong = 0; continue; }
+            if (!where(w.pid, r)) continue;
+            if (fills(*s, (int)r.origin.x, (int)r.origin.y, (int)r.size.width, (int)r.size.height)) {
+                if (!w.good) printf("%s fills its screen, %.0f,%.0f %.0f x %.0f\n", w.name.c_str(), r.origin.x, r.origin.y, r.size.width, r.size.height);
+                w.good = true; w.wrong = 0;
+                continue;
+            }
             if (++w.wrong < 4 || w.tries >= 3) continue;
             w.tries++;
             printf("%s is at %.0f,%.0f %.0f x %.0f instead of %d,%d %d x %d, opening it again\n", w.name.c_str(), r.origin.x, r.origin.y, r.size.width, r.size.height, s->x, s->y, s->w, s->h);

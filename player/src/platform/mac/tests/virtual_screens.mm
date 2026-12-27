@@ -50,6 +50,7 @@ int main(int argc, char** argv)
             CGGetOnlineDisplayList(16, on, &n);
             for (uint32_t i = 0; i < n; i++) CGConfigureDisplayMirrorOfDisplay(c, on[i], kCGNullDirectDisplay);
             printf("extended: %d\n", CGCompleteDisplayConfiguration(c, kCGConfigureForSession));
+            for (id v in all) { const CGDirectDisplayID i = [v displayID]; const CGRect b = CGDisplayBounds(i); printf("%u: online %d active %d asleep %d mirrored %d, %.0f x %.0f\n", i, (int)CGDisplayIsOnline(i), (int)CGDisplayIsActive(i), (int)CGDisplayIsAsleep(i), (int)CGDisplayIsInMirrorSet(i), b.size.width, b.size.height); }
         }
         fflush(stdout);
         [[NSRunLoop mainRunLoop] addPort:[NSMachPort port] forMode:NSDefaultRunLoopMode];

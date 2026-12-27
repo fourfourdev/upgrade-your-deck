@@ -14,7 +14,23 @@ kill $vp; wait $vp 2>/dev/null; sleep 2
 "$V" 2 >"$pic/virtual.txt" 2>&1 & vp=$!
 sleep 5
 n=$(./player --screens list | grep -c .); say "with virtual screens: $(./player --screens list | tr '\n' ';')"
-if [ "$n" -lt 3 ]; then say "this machine makes no virtual screens: $(tr '\n' ' ' <"$pic/virtual.txt")"; ./Start.command --demo </dev/null; sleep 12; say "log: $(tr '\n' ';' <data/screens.log)"; shot one; ./Stop.command </dev/null; exit 0; fi
+if [ "$n" -lt 3 ]; then say "this machine makes no virtual screens: $(tr '\n' ' ' <"$pic/virtual.txt")"; 
+  # dann wenigstens Vollbild auf dem einen Bildschirm
+  kill $vp; sleep 2; mkdir -p data
+  id=$(./player --screens list | head -1 | cut -d' ' -f1); echo "1 full $id" >data/screens.txt
+  say "check: $(./player --screens check --data "$PWD/data")"
+  ./Start.command --demo </dev/null; sleep 22; shot one
+  [ "$(opened 1)" = 1 ]; res $? 'the deck is opened once'
+  grep -q '^1 fills its screen' data/screens.log; res $? 'the deck fills its screen'
+  curl -s -m 2 http://127.0.0.1:8790/status | grep -q '"blocks"'; res $? 'the player runs'
+  ./Start.command --demo </dev/null; sleep 12
+  [ "$(pgrep -f -- '--screens keep' | wc -l)" -eq 1 ]; res $? 'a second start replaces the first'
+  say "log: $(tr '\n' ';' <data/screens.log)"
+  ./Stop.command </dev/null; sleep 2
+  ! pgrep -f -- "--user-data-dir=$PWD/data/chrome" >/dev/null; res $? 'Stop closes the window'
+  ! pgrep -f -- '--screens keep' >/dev/null; res $? 'Stop ends the watcher'
+  exit $bad
+fi
 printf '\n' | ./player --screens ask --data "$PWD/data" >/dev/null 2>&1 || { mkdir -p data; printf '\n' | ./player --screens ask --data "$PWD/data"; }
 grep -q '^1 full' data/screens.txt && grep -q '^2 full' data/screens.txt; res $? "suggests left and right deck: $(grep -v '^#' data/screens.txt | tr '\n' ';')"
 say "check: $(./player --screens check --data "$PWD/data")"
