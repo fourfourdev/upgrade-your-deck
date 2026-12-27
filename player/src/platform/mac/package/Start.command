@@ -48,7 +48,7 @@ if [ -n "$window" ] && [ -n "$chrome" ] && [ "$stop" = 0 ]; then
   if [ "$code" = 0 ]; then ok "Screens: $screens"
   elif [ "$code" = 5 ]; then ok 'One screen, the decks get a window'
   else ask=1; [ -n "$check" ] && note "$screens." 'The first start asks which one shows what.'; fi
-  [ "$code" = 5 ] || ./player --screens spaces || note 'With this macOS setting only one screen can be full screen.' 'System Settings > Desktop & Dock > Mission Control > switch on "Displays have separate Spaces", then log out and in.'
+  while IFS='|' read -r what fix; do [ -n "$what" ] && note "$what" "$fix"; done <<<"$(./player --screens notes)"
 fi
 
 if [ -n "$demo" ]; then args+=(--stick "$PWD/demo"); ok 'Test loops instead of a USB stick'

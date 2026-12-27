@@ -50,6 +50,16 @@ std::vector<Scr> screens()
     name_twins(v);
     return v;
 }
+// Hinweise zu Einstellungen von macOS, je Zeile: Meldung|Abhilfe
+void notes()
+{
+    CGDirectDisplayID d[32];
+    uint32_t n = 0;
+    bool mirror = false;
+    if (CGGetOnlineDisplayList(32, d, &n) == kCGErrorSuccess) for (uint32_t i = 0; i < n; i++) mirror |= CGDisplayIsInMirrorSet(d[i]) != 0;
+    if (mirror) printf("Your screens show the same picture (mirrored), so they cannot be used separately.|System Settings > Displays > select the screen > Use as: Extended display. Then start again.\n");
+    if (n > 1 && ![NSScreen screensHaveSeparateSpaces]) printf("With this macOS setting only one screen can be full screen.|System Settings > Desktop & Dock > Mission Control > switch on \"Displays have separate Spaces\", then log out and in.\n");
+}
 std::string slurp_text(const std::string& f) { std::ifstream i(f); return std::string(std::istreambuf_iterator<char>(i), {}); }
 bool save(const std::string& f, const std::vector<Scr>& v) { std::ofstream o(f, std::ios::trunc); o << write_roles(v); return o.good(); }
 void print(const std::vector<Scr>& v)
@@ -254,7 +264,7 @@ int screens_main(int argc, char** argv)
             for (auto& s : screens()) printf("%s  %d,%d  %d x %d  %s%sturned %d\n", s.id.c_str(), s.x, s.y, s.w, s.h, s.main ? "main  " : "", s.builtin ? "built in  " : "", s.turn);
             return 0;
         }
-        if (what == "spaces") return [NSScreen screensHaveSeparateSpaces] ? 0 : 1;
+        if (what == "notes") { notes(); return 0; }
         if (what == "check") {                  // 0 = gemerkt und alle da, 3 = fragen, 5 = nur ein Bildschirm, nichts zu fragen
             std::vector<Scr> v = screens();
             if (!use_roles(v, read_roles(slurp_text(file)))) { printf("%zu screen%s found\n", v.size(), v.size() == 1 ? "" : "s"); return v.size() == 1 ? 5 : 3; }

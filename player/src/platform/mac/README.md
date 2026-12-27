@@ -34,7 +34,7 @@ Every connected screen is found. With two or more, the first start asks in Termi
 
 The choice is kept in `data/screens.txt` by the identity of each screen, not by its position. After you close the laptop or plug a screen in again, a window that is in the wrong place is closed and opened again on its own screen. The sound keeps playing. If a chosen screen is missing at the start, you are asked again. `Start.command --swap` swaps left and right.
 
-macOS needs "Displays have separate Spaces" (System Settings, Desktop & Dock, Mission Control), which is on by default. Messages about the screens are in `data/screens.log`.
+The screens must be set to "Extended display" in System Settings, Displays. Mirrored screens count as one, `Start.command` tells you. macOS also needs "Displays have separate Spaces" (System Settings, Desktop & Dock, Mission Control), which is on by default. Messages about the screens are in `data/screens.log`.
 
 ## Good to know
 

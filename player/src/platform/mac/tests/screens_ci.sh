@@ -7,8 +7,12 @@ res() { if [ "$1" = 0 ]; then say "ok: $2"; else bad=1; echo "::warning title=Sc
 opened() { grep -c "^Opening $1 " data/screens.log; }
 shot() { screencapture -x "$pic/$1-1.png" "$pic/$1-2.png" "$pic/$1-3.png" 2>/dev/null || true; }
 say "alone: $(./player --screens list | tr '\n' ';')"
-"$V" 2 >"$pic/virtual.txt" 2>&1 & vp=$!
+KEEP_MIRROR=1 "$V" 2 >"$pic/virtual.txt" 2>&1 & vp=$!
 sleep 4
+say "as macOS sets them up: $(./player --screens notes | tr '\n' ';')"
+kill $vp; wait $vp 2>/dev/null; sleep 2
+"$V" 2 >"$pic/virtual.txt" 2>&1 & vp=$!
+sleep 5
 n=$(./player --screens list | grep -c .); say "with virtual screens: $(./player --screens list | tr '\n' ';')"
 if [ "$n" -lt 3 ]; then say "this machine makes no virtual screens: $(tr '\n' ' ' <"$pic/virtual.txt")"; ./Start.command --demo </dev/null; sleep 12; say "log: $(tr '\n' ';' <data/screens.log)"; shot one; ./Stop.command </dev/null; exit 0; fi
 printf '\n' | ./player --screens ask --data "$PWD/data" >/dev/null 2>&1 || { mkdir -p data; printf '\n' | ./player --screens ask --data "$PWD/data"; }

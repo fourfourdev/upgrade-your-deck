@@ -41,6 +41,16 @@ int main(int argc, char** argv)
             printf("screen %u\n", v.displayID);
             [all addObject:v];
         }
+        // neue Bildschirme können gespiegelt sein: erweitern und rechts neben den ersten legen
+        [[NSRunLoop mainRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:1.5]];
+        CGDisplayConfigRef c;
+        if (!getenv("KEEP_MIRROR") && CGBeginDisplayConfiguration(&c) == kCGErrorSuccess) {
+            CGDirectDisplayID on[16];
+            uint32_t n = 0;
+            CGGetOnlineDisplayList(16, on, &n);
+            for (uint32_t i = 0; i < n; i++) CGConfigureDisplayMirrorOfDisplay(c, on[i], kCGNullDirectDisplay);
+            printf("extended: %d\n", CGCompleteDisplayConfiguration(c, kCGConfigureForSession));
+        }
         fflush(stdout);
         [[NSRunLoop mainRunLoop] addPort:[NSMachPort port] forMode:NSDefaultRunLoopMode];
         while (all.count) [[NSRunLoop mainRunLoop] runMode:NSDefaultRunLoopMode beforeDate:[NSDate distantFuture]];
