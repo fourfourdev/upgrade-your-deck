@@ -21,6 +21,8 @@
 #include "app/beatfx_ctl.h"
 #include "library/library.h"
 
+// im Paket liegen die Controller-Dateien woanders als beim Bauen
+static const std::string CTL = getenv("UYD_CONTROLLERS") ? getenv("UYD_CONTROLLERS") : CONTROLLERS;
 static int fails = 0;
 static void check(bool ok, const char* what, double v = NAN, const char* unit = "")
 {
@@ -512,7 +514,7 @@ static void test_fx()
         std::map<int, int> L; std::map<int, std::set<int>> all;
         Leds leds([&](uint8_t s, uint8_t n, uint8_t v) { L[s << 8 | n] = v; all[s << 8 | n].insert(v); });
         std::vector<std::string> err;
-        const Mapping mp = Mapping::load(upath(CONTROLLERS "/ddj-1000.txt"), err);
+        const Mapping mp = Mapping::load(upath(CTL + "/ddj-1000.txt"), err);
         leds.use(mp.lamps, mp.scale);
         DeckLeds d[4];
         for (auto& k : d) k.quantize = k.vinyl = k.master_tempo = true;
@@ -540,7 +542,7 @@ static void test_fx()
 static void test_mapping(const std::string& data)
 {
     puts("Controller-Dateien");
-    auto load = [](const char* f, int& n) { std::vector<std::string> e; Mapping m = Mapping::load(upath(std::string(CONTROLLERS) + "/" + f), e); n = (int)e.size(); for (auto& x : e) printf("    %s\n", x.c_str()); return m; };
+    auto load = [](const char* f, int& n) { std::vector<std::string> e; Mapping m = Mapping::load(upath(CTL + "/" + f), e); n = (int)e.size(); for (auto& x : e) printf("    %s\n", x.c_str()); return m; };
     int e1, e2;
     Mapping ddj = load("ddj-1000.txt", e1), tpl = load("_template.txt", e2);
     check(!e1 && ddj.controls() > 500 && ddj.lamps.size() > 400 && ddj.missing().empty() && ddj.needed().empty(), "ddj-1000.txt ohne Fehler", ddj.controls(), "Bedienungen");
@@ -562,7 +564,7 @@ static void test_mapping(const std::string& data)
     }
     check(good == all, "Fehler nennen Zeile und Grund", good);
     {
-        Bytes f = slurp(upath(CONTROLLERS "/ddj-1000.txt"));            // zufällig beschädigte Dateien dürfen nichts abstürzen lassen
+        Bytes f = slurp(upath(CTL + "/ddj-1000.txt"));            // zufällig beschädigte Dateien dürfen nichts abstürzen lassen
         uint32_t s = 5; auto r = [&](size_t n) { s = s * 1664525u + 1013904223u; return (size_t)(s >> 8) % n; };
         size_t n = 0;
         for (int i = 0; i < 400; i++) { std::string t(f.begin(), f.end()); for (int k = 0; k < 30; k++) t[r(t.size())] = (char)r(256); t.resize(r(t.size())); std::vector<std::string> e; Mapping::parse(t, "t", e); n += e.size(); }
@@ -586,7 +588,7 @@ static void test_mapping(const std::string& data)
         uint8_t h[64] = {0, 0x20, 0x0F}; c.hid(h, 64, now_s()); ok &= !p.deck[0]->platter.touched();
         check(ok, "Berührung über MIDI, Deck wählen, HID bleibt ohne jog-wheels aus");
 
-        m = Mapping::load(upath(CONTROLLERS "/ddj-flx10.txt"), e); c.use(&m);      // so aufgenommen: 7F beim Einschalten, 00 erst beim Ausschalten oder Wechseln
+        m = Mapping::load(upath(CTL + "/ddj-flx10.txt"), e); c.use(&m);      // so aufgenommen: 7F beim Einschalten, 00 erst beim Ausschalten oder Wechseln
         c.midi(0x96, 5, 0x7F); ok = e.empty() && x.ch[0].cfx_type == CFX_FILTER; c.midi(0x96, 5, 0); c.midi(0x96, 4, 0x7F); ok &= x.ch[0].cfx_type == CFX_NOISE; c.midi(0x96, 4, 0); ok &= x.ch[0].cfx_type == -1;
         check(ok, "Color FX am DDJ-FLX10: ein Druck an, ein Druck aus");
         p.fx.on(false); c.midi(0x94, 0x46, 0x7F); ok = p.fx.is_on(); c.midi(0x94, 0x47, 0x7F); c.midi(0x94, 0x47, 0); ok &= p.fx.is_on(); c.midi(0x94, 0x46, 0); ok &= !p.fx.is_on();
@@ -894,7 +896,7 @@ static void test_diagnose()
     printf("Diagnose\n");
     std::vector<std::string> e;
     {
-        NameMonitor n(Mapping::load(upath(CONTROLLERS "/ddj-flx10.txt"), e));
+        NameMonitor n(Mapping::load(upath(CTL + "/ddj-flx10.txt"), e));
         const std::string before = n.open();
         bool ok = e.empty() && n.midi(0x90, 0x0B, 127, 1) == "  ok   play, deck 1\n" && n.midi(0x90, 0x0B, 0, 1).empty();
         for (int i = 127; i >= 0; i--) ok &= n.midi(0xB1, 0x13, (uint8_t)i, 1).empty() && n.midi(0xB1, 0x33, 0, 1).empty();
@@ -908,7 +910,7 @@ static void test_diagnose()
         check(ok, "freier Modus: Name, Stellung, Richtung und was noch fehlt");
     }
     {
-        const Bytes b = slurp(upath(CONTROLLERS "/../diagnose/steps.txt"));
+        const Bytes b = slurp(upath(CTL + "/../diagnose/steps.txt"));
         const auto s = Diagnose::parse(std::string(b.begin(), b.end()), e);
         for (auto& x : e) printf("    %s\n", x.c_str());
         check(e.empty() && s.size() > 100, "Schrittliste ist lesbar, Schritte", (double)s.size());

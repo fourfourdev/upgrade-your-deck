@@ -78,7 +78,7 @@ fi
 if [ -z "$running" ]; then
   nohup ./player --port "$PORT" "${args[@]+"${args[@]}"}" >/dev/null 2>data/errors.log </dev/null &
   pid=$!
-  command -v caffeinate >/dev/null && nohup caffeinate -dims -w "$pid" >/dev/null 2>&1 &
+  if command -v caffeinate >/dev/null; then nohup caffeinate -dims -w "$pid" >/dev/null 2>&1 </dev/null & fi
   for _ in $(seq 1 30); do s=$(status); [ "$(printf '%s' "$s" | value blocks)" -gt 0 ] 2>/dev/null && break; kill -0 "$pid" 2>/dev/null || break; sleep 0.5; done
 fi
 if [ -z "$s" ]; then printf '\n  The player did not start. Last messages:\n\n'; tail -5 data/player.log data/errors.log 2>/dev/null; leave 1; fi

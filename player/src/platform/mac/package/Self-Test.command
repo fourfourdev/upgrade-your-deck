@@ -7,7 +7,7 @@ run() {
   res() { if [ "$1" = 0 ]; then echo "  ok      $2"; else echo "  FAILED  $2"; bad=$((bad + 1)); fi; }
   for part in deck tempo klang; do ./tests/pruefen $part; res $? "decks and sound ($part)"; done
   ./tests/pruefen zeit || echo '  NOTE    calculating took long at times, was the Mac busy?'
-  ./tests/pruefen belegung "$T"; res $? 'controller files'
+  UYD_CONTROLLERS="$PWD/controllers" ./tests/pruefen belegung "$T"; res $? 'controller files'
   ./player --check-controllers; res $? 'player reads the controller files'
   ./player --screens list; res $? 'the screens of this Mac'
   for how in --no-ddj --computer-audio; do
