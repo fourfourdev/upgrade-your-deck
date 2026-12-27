@@ -18,11 +18,13 @@
 #include "../../app/jogout.h"
 #include "../../ddj/fxscreen.h"
 #include "../../ddj/handshake.h"
+#include "../../ddj/joginfo.h"
 #include "../../ddj/leds.h"
 #include "../../ui/server.h"
 #include "../win/asio_out.h"
 #include "../win/ddj_win.h"
 #include "ctl_mac.h"
+#include "screens_mac.h"
 #include "test_page.h"
 
 static std::atomic<bool> g_quit{false};
@@ -110,10 +112,18 @@ static int midi_monitor(const std::string& part)
     { std::lock_guard<std::mutex> l(m); put(mon.flush(now_s(), true)); }
     return 0;
 }
+// In den Controller-Dateien steht der Name des ASIO-Treibers. Unter macOS heißt das Audiogerät ohne diesen Zusatz
+static std::string mac_audio(std::string s)
+{
+    const std::string tail = " ASIO";
+    if (s.size() > tail.size() && s.compare(s.size() - tail.size(), tail.size(), tail) == 0) s.resize(s.size() - tail.size());
+    return s;
+}
 static Bytes unhex(const std::string& s) { Bytes b; for (size_t i = 0; i + 1 < s.size(); i += 2) b.push_back((uint8_t)strtoul(s.substr(i, 2).c_str(), nullptr, 16)); return b; }
 
 int main(int argc, char** argv)
 {
+    if (argc > 1 && std::string(argv[1]) == "--screens") return screens_main(argc - 2, argv + 2);
     signal(SIGPIPE, SIG_IGN);                   // ein geschlossenes Browserfenster darf den Player nicht beenden
     for (int s : {SIGINT, SIGTERM}) signal(s, [](int) { g_quit = true; });
 
@@ -136,7 +146,7 @@ int main(int argc, char** argv)
         else if (a == "--check-controllers") check = true;
         else if (a == "--midi-monitor") return midi_monitor(v);
         else if (a == "--jog-log") { joglog = v; i++; }
-        else { printf("Options: --stick /Volumes/NAME  --port 8790  --no-ddj  --computer-audio  --web FOLDER  --data FOLDER\n         --controller FILE  --check-controllers  --midi-monitor [PART OF THE NAME]\n"); return a == "--help" ? 0 : 2; }
+        else { printf("Options: --stick /Volumes/NAME  --port 8790  --no-ddj  --computer-audio  --web FOLDER  --data FOLDER\n         --controller FILE  --check-controllers  --midi-monitor [PART OF THE NAME]\n         --screens list | check | ask | swap | keep\n"); return a == "--help" ? 0 : 2; }
     }
     // Je Controller eine Datei. Was fehlerhaft ist, wird mit Zeile und Grund gemeldet und ausgelassen.
     const fs::path folder = fs::absolute(upath(web)).parent_path() / "controllers";
@@ -177,11 +187,12 @@ int main(int argc, char** argv)
     std::atomic<bool> hand{false};              // Bedienung über /test und /sim erlaubt, weil keiner verbunden ist
     Control ctl(pl);
     JogOut jogs(pl);
-    Handshake hs([](const uint8_t* m, int n) { ddj_sysex(m, n); });
+    Handshake hs([](const uint8_t* m, int n) { if (n == 3) ddj_midi(m[0], m[1], m[2]); else ddj_sysex(m, n); });
     FxScreen fxs([&](const uint8_t* m, int n) { if (linked) ddj_sysex(m, n); });
     Leds leds([&](uint8_t a, uint8_t b, uint8_t c) { if (linked) ddj_midi(a, b, c); });
+    JogInfo info([&](uint8_t a, uint8_t b, uint8_t c) { if (linked) ddj_midi(a, b, c); });
     std::mutex sim_m;
-    auto use = [&](const Mapping& m) { std::lock_guard<std::mutex> l(sim_m); dev = &m; ctl.use(&m); leds.use(m.lamps, m.scale); };
+    auto use = [&](const Mapping& m) { std::lock_guard<std::mutex> l(sim_m); dev = &m; ctl.use(&m); leds.use(m.lamps, m.scale); info.reset(); jogs.use(m.model); hs.use(m.model); fxs.use(m.model); };
     auto lacks = [&](const Mapping& m) {
         if (std::string s = m.needed(); !s.empty()) say(m.name + ": the controller file still needs " + s);
         if (std::string s = m.missing(); !s.empty()) say(m.name + " runs without: " + s);
@@ -255,11 +266,11 @@ int main(int argc, char** argv)
             if (!ready() || !d || !d->jog_displays) { nap(0.02); jogs.reset(); continue; }
             if (!jogs.next(now_s(), r)) { nap(0.001); continue; }
             if (dry) {
-                if (f) { double t = now_s(); fwrite(&t, 8, 1, f); fwrite(r.data(), 1, 64, f); fflush(f); }
+                if (f) { double t = now_s(); fwrite(&t, 8, 1, f); fwrite(r.data(), 1, r.size(), f); fflush(f); }
                 pace += 0.001;
                 double w = pace - now_s();
                 if (w > 0.002) nap(w); else if (w < -0.05) pace = now_s();
-            } else if (!ddj_report(r.data())) { jog_err++; nap(0.005); }
+            } else if (!ddj_report(r)) { jog_err++; nap(0.005); }
             reports++;
         }
         if (f) fclose(f);
@@ -285,7 +296,8 @@ int main(int argc, char** argv)
     bool audio = false, had_lock = false, first = true;
     double next_try = 0, next_log = now_s() + 30, next_stick = 0, next_look = 0, since = 0;
     std::string last_err, last_why;
-    long l_late = 0, l_over = 0;
+    long l_late = 0, l_over = 0, seen_blocks = 0;
+    double seen_t = 0;
     auto sound = [&](const std::string& part, const int* outs, std::string& err) {      // leerer Name = normaler Ausgang des Mac
         char name[120] = "";
         float rate = 0;
@@ -296,7 +308,7 @@ int main(int argc, char** argv)
         else if (rate != g_rate) { asio_close(); err = part + " is not running at 44.1 kHz"; }
         else if (asio_start()) { asio_close(); err = "The audio output did not start"; }
         else {
-            audio = true;
+            audio = true; seen_t = now_s();
             { std::lock_guard<std::mutex> l(log_m); audio_name = name; }
             say(std::string("Audio through ") + name + ", " + std::to_string(blk) + " frames" + (part.empty() ? " (normal Mac output, without headphone cue)" : ""));
         }
@@ -323,6 +335,11 @@ int main(int argc, char** argv)
                 ddj_close();
                 first = true; next_try = 0;
             }
+        }
+        // Bleibt die Ausgabe stehen (umgestellt, Mac hat geschlafen), kommt kein Aufruf mehr: neu öffnen statt stumm bleiben
+        if (!dry && audio) {
+            if (g_asio.blocks != seen_blocks) { seen_blocks = g_asio.blocks; seen_t = now; }
+            else if (now - seen_t > 3) { say("Audio stopped. Opening it again"); silence(); since = now; next_try = now + 0.5; }
         }
         if (!dry && now >= next_try && (!linked || !audio)) {
             next_try = now + 3;
@@ -354,7 +371,7 @@ int main(int argc, char** argv)
             if (!audio) {
                 const Mapping* d = dev;
                 if (!linked || computer) sound("", FRONT, err);
-                else if (!sound(d->audio, d->outs, err) && now - since > 9) {   // das Audiogerät darf etwas später erscheinen als MIDI
+                else if (!sound(mac_audio(d->audio), d->outs, err) && now - since > 9) {   // das Audiogerät darf etwas später erscheinen als MIDI
                     say(err + ". Using the normal Mac output instead.");
                     sound("", FRONT, err = "");
                 }
@@ -364,7 +381,8 @@ int main(int argc, char** argv)
             last_err = err;
         }
         if (linked && dev.load()->unlock) hs.tick(now);
-        if (linked && ready() && !had_lock) { had_lock = true; leds.reset(); if (dev.load()->unlock) say("Jog displays unlocked"); }
+        if (linked && ready() && !had_lock) { had_lock = true; leds.reset(); info.reset(); if (dev.load()->unlock) say("Jog displays unlocked"); }
+        if (const Mapping* d = dev; linked && d && d->jog_hid && d->model == Model::FLX10) { static std::string via; if (via != ctl.wheels()) { via = ctl.wheels(); say("Jog wheels come over " + via); } }
         pl.tick(now);
         DeckLeds dl[DECKS + 2];                 // die letzten beiden: das links und das rechts gewählte Deck
         for (int i = 0; i < 4; i++) {
@@ -380,7 +398,9 @@ int main(int argc, char** argv)
         if (linked && ready()) {
             FxLeds fl;
             fl.on = pl.fx.is_on(); fl.autobpm = pl.fx.manual() == 0;
+            fl.color = color_fx_index(pl.mix.par.ch[0].cfx_type);
             leds.update(now, dl, fl);
+            if (dev.load()->jog_info) for (int i = 0; i < DECKS; i++) info.update(now, i, JogOut::live(pl, i, pl.view(i)), dl[i].master_tempo);
             if (dev.load()->fx_display) fxs.update(now, pl.fx.name(), pl.fx.value(), pl.fx_bpm(now));
         }
         if (now >= next_log) {                  // Aussetzer sofort sichtbar machen, sonst alle 5 Minuten ein Lebenszeichen

@@ -1,0 +1,3 @@
+// Bildschirme erkennen, Zuordnung fragen und merken, Deck-Fenster auf ihrem Bildschirm halten. Aufruf: player --screens …
+#pragma once
+int screens_main(int argc, char** argv);

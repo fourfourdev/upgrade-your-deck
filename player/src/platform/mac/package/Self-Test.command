@@ -9,6 +9,7 @@ run() {
   ./tests/pruefen zeit || echo '  NOTE    calculating took long at times, was the Mac busy?'
   ./tests/pruefen belegung "$T"; res $? 'controller files'
   ./player --check-controllers; res $? 'player reads the controller files'
+  ./player --screens list; res $? 'the screens of this Mac'
   for how in --no-ddj --computer-audio; do
     echo "Player with $how"
     ./player $how --port $P --stick "$PWD/demo" --data "$T/data" 2>&1 &

@@ -36,6 +36,18 @@ jobs:
           ./Self-Test.command </dev/null
           ./Start.command --check || true
           ./player --midi-monitor || true
+      - name: Screens
+        continue-on-error: true
+        timeout-minutes: 6
+        run: |
+          cmake --build build --target virtual_screens
+          bash src/platform/mac/tests/screens_ci.sh "$(echo "$RUNNER_TEMP"/try/*/)" "$PWD/build/virtual_screens" "$RUNNER_TEMP/pictures"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screens-test
+          path: ${{ runner.temp }}/pictures
+          if-no-files-found: ignore
       - uses: actions/upload-artifact@v4
         with:
           name: upgrade-your-deck-mac

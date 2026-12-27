@@ -1,4 +1,4 @@
-// Controller unter macOS: MIDI über CoreMIDI, beim DDJ-1000 dazu Jog-Displays und Teller über IOKit (HID).
+// Controller unter macOS: MIDI über CoreMIDI, bei DDJ-1000 und DDJ-FLX10 dazu Jog-Displays und Teller über IOKit (HID).
 // Dieselbe Schnittstelle wie unter Windows. Noch mit keinem Controller ausprobiert.
 #include <CoreFoundation/CoreFoundation.h>
 #include <CoreMIDI/CoreMIDI.h>
@@ -186,10 +186,10 @@ static void send(const uint8_t* m, int n)
 void ddj_midi(uint8_t s, uint8_t a, uint8_t b) { const uint8_t m[3] = {s, a, b}; send(m, 3); }
 void ddj_sysex(const uint8_t* m, int n) { send(m, n); }
 
-bool ddj_report(const uint8_t r[64])
+bool ddj_report(const Bytes& r)
 {
     std::lock_guard<std::mutex> l(hid_m);
-    return dev && IOHIDDeviceSetReport(dev, kIOHIDReportTypeOutput, 0, r, 64) == kIOReturnSuccess;
+    return dev && IOHIDDeviceSetReport(dev, kIOHIDReportTypeOutput, 0, r.data(), (CFIndex)r.size()) == kIOReturnSuccess;
 }
 
 void ddj_close()

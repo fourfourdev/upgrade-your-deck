@@ -9,7 +9,7 @@ mkdir -p "$d/web" "$d/controllers" "$d/docs" "$d/licenses" "$d/tests"
 cp "$1" "$d/player"; cp "$2" "$d/tests/pruefen"
 cp "$here"/package/*.command "$d"; cp "$here/README.md" "$src/LICENSE" "$d"
 cp "$src"/web/{index.html,kern.js,live.js,ui.css} "$d/web"
-cp "$src"/controllers/{ddj-1000,_template}.txt "$d/controllers"
+cp "$src"/controllers/{ddj-1000,ddj-flx10,_template}.txt "$d/controllers"
 cp "$src"/docs/*.md "$d/docs"
 cp "$src/third_party/miniaudio-LICENSE" "$d/licenses/miniaudio.txt"
 for f in stretch linear; do cp "$src/third_party/signalsmith/LICENSE-$f.txt" "$d/licenses/signalsmith-$f.txt"; done

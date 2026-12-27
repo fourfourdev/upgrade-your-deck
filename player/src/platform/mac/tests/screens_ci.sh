@@ -1,0 +1,32 @@
+#!/bin/bash
+# Tests the screens on a build machine: PACKAGE-FOLDER VIRTUAL-SCREENS-PROGRAM PICTURE-FOLDER. Two extra screens, the deck windows on them, one screen gone and back.
+cd "$1" || exit 1
+V=$2; pic=$3; bad=0; mkdir -p "$pic"
+say() { echo "::notice title=Screens::$1"; }
+res() { if [ "$1" = 0 ]; then say "ok: $2"; else bad=1; echo "::warning title=Screens::FAILED: $2"; fi; }
+opened() { grep -c "^Opening $1 " data/screens.log; }
+shot() { screencapture -x "$pic/$1-1.png" "$pic/$1-2.png" "$pic/$1-3.png" 2>/dev/null || true; }
+say "alone: $(./player --screens list | tr '\n' ';')"
+"$V" 2 >"$pic/virtual.txt" 2>&1 & vp=$!
+sleep 4
+n=$(./player --screens list | grep -c .); say "with virtual screens: $(./player --screens list | tr '\n' ';')"
+if [ "$n" -lt 3 ]; then say "this machine makes no virtual screens: $(tr '\n' ' ' <"$pic/virtual.txt")"; ./Start.command --demo </dev/null; sleep 12; say "log: $(tr '\n' ';' <data/screens.log)"; shot one; ./Stop.command </dev/null; exit 0; fi
+printf '\n' | ./player --screens ask --data "$PWD/data" >/dev/null 2>&1 || { mkdir -p data; printf '\n' | ./player --screens ask --data "$PWD/data"; }
+grep -q '^1 full' data/screens.txt && grep -q '^2 full' data/screens.txt; res $? "suggests left and right deck: $(grep -v '^#' data/screens.txt | tr '\n' ';')"
+say "check: $(./player --screens check --data "$PWD/data")"
+./Start.command --demo </dev/null; sleep 20
+[ "$(opened 1)" = 1 ] && [ "$(opened 2)" = 1 ]; res $? "one window per deck screen, none opened twice"
+! grep -q 'instead of' data/screens.log; res $? 'the windows are where they belong'
+shot three
+kill $vp; wait $vp 2>/dev/null; sleep 9
+grep -q 'is gone' data/screens.log; res $? 'notices that the screens are gone'
+"$V" 2 >"$pic/virtual.txt" 2>&1 & vp=$!
+sleep 25
+[ "$(opened 1)" -ge 2 ] && [ "$(opened 2)" -ge 2 ]; res $? 'opens the decks again when the screens are back'
+shot back
+curl -s -m 2 http://127.0.0.1:8790/status | grep -q '"blocks"'; res $? 'the player kept running'
+say "log: $(tr '\n' ';' <data/screens.log)"
+./Stop.command </dev/null; sleep 2
+! pgrep -f -- "--user-data-dir=$PWD/data/chrome" >/dev/null; res $? 'Stop closes the windows'
+kill $vp
+exit $bad
