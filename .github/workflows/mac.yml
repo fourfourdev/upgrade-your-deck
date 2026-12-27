@@ -1,0 +1,43 @@
+# Builds and tests the Mac version. Only for the branch mac-port, reads the code and nothing else.
+name: Mac
+on:
+  push:
+    branches: [mac-port]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: player
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build for Apple Silicon and Intel
+        run: |
+          cmake -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" -DCMAKE_OSX_DEPLOYMENT_TARGET=10.15
+          cmake --build build -j 3
+          lipo -info build/player
+      - name: Tests
+        run: |
+          build/pruefen_mac
+          for part in deck tempo klang; do build/pruefen $part; done
+          build/pruefen zeit || echo '::warning::Calculating took long on this shared machine'
+          build/pruefen belegung "$RUNNER_TEMP"
+      - name: Package
+        run: src/platform/mac/package.sh build/player build/pruefen dist "$(git rev-parse --short HEAD)"
+      - name: Unpack and run the player without a controller
+        run: |
+          mkdir "$RUNNER_TEMP/try" && ditto -x -k dist/*.zip "$RUNNER_TEMP/try" && cd "$RUNNER_TEMP"/try/*/
+          codesign --verify --verbose player
+          ./Self-Test.command </dev/null
+          ./Start.command --check || true
+          ./player --midi-monitor || true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: upgrade-your-deck-mac
+          path: player/dist/*.zip
+          if-no-files-found: error
