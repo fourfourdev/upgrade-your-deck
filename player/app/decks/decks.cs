@@ -41,9 +41,9 @@ class Pane : Form {
   protected readonly Decks app; protected CoreWebView2Controller web; readonly string profile; protected readonly string from; public bool Ready;
   static readonly JavaScriptSerializer json = new JavaScriptSerializer();
   protected Pane(Decks app, string profile, string from) { this.app = app; this.profile = profile; this.from = from; AutoScaleMode = AutoScaleMode.None; StartPosition = FormStartPosition.Manual; Icon = app.Icon; KeyPreview = true; }
-  protected override CreateParams CreateParams { get { CreateParams p = base.CreateParams; if (app.Ghost) p.ExStyle |= 0x80000 | 0x20 | 0x08000000; return p; } }
-  protected override bool ShowWithoutActivation { get { return app.Ghost; } }
-  protected override void OnHandleCreated(EventArgs e) { base.OnHandleCreated(e); if (app.Ghost) Win.SetLayeredWindowAttributes(Handle, 0, 1, 2); }
+  protected override CreateParams CreateParams { get { CreateParams p = base.CreateParams; if (Decks.Ghost) p.ExStyle |= 0x80000 | 0x20 | 0x08000000; return p; } }
+  protected override bool ShowWithoutActivation { get { return Decks.Ghost; } }
+  protected override void OnHandleCreated(EventArgs e) { base.OnHandleCreated(e); if (Decks.Ghost) Win.SetLayeredWindowAttributes(Handle, 0, 1, 2); }
   protected async Task Open(bool scale) {
     CoreWebView2Environment env = await app.Web(); if (IsDisposed) return;
     CoreWebView2ControllerOptions o = env.CreateCoreWebView2ControllerOptions(); if (profile != "") o.ProfileName = profile;
@@ -62,7 +62,7 @@ class Pane : Form {
   protected void Fit() { if (web != null && WindowState != FormWindowState.Minimized && ClientSize.Width > 0) web.Bounds = new Rectangle(0, 0, ClientSize.Width, ClientSize.Height); }
   protected override void OnResize(EventArgs e) { base.OnResize(e); Fit(); }
   protected override void OnVisibleChanged(EventArgs e) { base.OnVisibleChanged(e); if (web != null) web.IsVisible = Visible; }
-  protected override void OnActivated(EventArgs e) { base.OnActivated(e); if (web != null && !app.Ghost) try { web.MoveFocus(CoreWebView2MoveFocusReason.Programmatic); } catch (ArgumentException) { } }
+  protected override void OnActivated(EventArgs e) { base.OnActivated(e); if (web != null && !Decks.Ghost) try { web.MoveFocus(CoreWebView2MoveFocusReason.Programmatic); } catch (ArgumentException) { } }
   protected override void WndProc(ref Message m) { if (m.Msg == 0x3 && web != null) web.NotifyParentWindowPositionChanged(); base.WndProc(ref m); }
   protected override void Dispose(bool all) { if (web != null) { var w = web; web = null; try { w.Close(); } catch (Exception) { } } base.Dispose(all); }
 }
@@ -71,9 +71,9 @@ class Deck : Pane {
   public Show What; public bool Shut;      // Shut: closed by the person, comes back with "Show all decks"
   bool full; static readonly string[] NAME = { "", "Left deck", "Right deck", "Both decks" }, ASK = { "", "1", "2", "both" };
   public Deck(Decks app, Show s) : base(app, app.Profiles ? "deck" + ASK[s.Role] : "", app.Url + "/") {
-    Text = NAME[s.Role]; BackColor = Color.Black; What = s; full = s.Full; Dress(); ShowInTaskbar = !app.Ghost;
+    Text = NAME[s.Role]; BackColor = Color.Black; What = s; full = s.Full; Dress(); ShowInTaskbar = !Decks.Ghost;
   }
-  protected override bool ShowWithoutActivation { get { return full || app.Ghost; } }      // decks on the extra screens never take the keyboard away from another program
+  protected override bool ShowWithoutActivation { get { return full || Decks.Ghost; } }      // decks on the extra screens never take the keyboard away from another program
   void Dress() { FormBorderStyle = full ? FormBorderStyle.None : FormBorderStyle.Sizable; }
   public async Task Start() { Put(); Show(); Put(); await Open(false); }
   protected override async void Opened(CoreWebView2 c) { await c.AddScriptToExecuteOnDocumentCreatedAsync(File.ReadAllText(Path.Combine(app.Pages, "decks", "menu.js"), Encoding.UTF8)); c.Navigate(app.Url + "/?deck=" + ASK[What.Role]); }
@@ -82,7 +82,7 @@ class Deck : Pane {
   // puts the window where it belongs. A window on the laptop is only placed when it opens, after that people move it themselves
   public void Put() {
     if (full != What.Full) { full = What.Full; Dress(); }
-    if (full) { if (WindowState != FormWindowState.Normal) WindowState = FormWindowState.Normal; Screens.Place(Handle, What.At, true); if (!app.Ghost) Win.Fullscreen(Handle, true); }
+    if (full) { if (WindowState != FormWindowState.Normal) WindowState = FormWindowState.Normal; Screens.Place(Handle, What.At, true); if (!Decks.Ghost) Win.Fullscreen(Handle, true); }
     else if (web == null || TopMost) Restore();
   }
   void Restore() { Win.Fullscreen(Handle, false); int[] w = Plan.Window(What.At, What.Role); Screens.Place(Handle, w, false); }
@@ -97,31 +97,30 @@ class Deck : Pane {
     if (m.Msg == 0x2E0) { if (!full) { var r = new int[4]; Marshal.Copy(m.LParam, r, 0, 4); SetBounds(r[0], r[1], r[2] - r[0], r[3] - r[1]); } return; }      // moved to a screen with another scale. A full deck keeps its real pixels
     base.WndProc(ref m);
   }
-  protected override void OnFormClosing(FormClosingEventArgs e) { if (e.CloseReason == CloseReason.UserClosing) { e.Cancel = true; app.Closing(this); } base.OnFormClosing(e); }
+  protected override void OnFormClosing(FormClosingEventArgs e) { if (e.CloseReason == CloseReason.WindowsShutDown) app.Quit(); else if (!app.Over) { e.Cancel = true; app.Closing(this); } base.OnFormClosing(e); }
 }
 
 // which screen shows what, "the decks are hidden", "music is still playing"
 class Panel : Pane {
   public string Show_ = ""; public string On = "";      // On: the screen this window is on
   public Panel(Decks app) : base(app, "panel", "https://panel.example/") {
-    Text = Decks.TITLE; BackColor = app.Back; ShowInTaskbar = !app.Ghost; MaximizeBox = false; TopMost = true;
+    Text = Decks.TITLE; BackColor = app.Back; ShowInTaskbar = !Decks.Ghost; MaximizeBox = false; TopMost = true;
     HandleCreated += delegate { int c = app.Back.R | app.Back.G << 8 | app.Back.B << 16; Win.DwmSetWindowAttribute(Handle, 35, ref c, 4); };
   }
   public void Place(int[] m, int w, int h) { float k = Win.Scale(new Point(m[0] + m[2] / 2, m[1] + m[3] / 2)); w = (int)Math.Min(w * k, m[2] * .96); h = (int)Math.Min(h * k, m[3] * .92); Screens.Place(Handle, new[] { m[0] + (m[2] - w) / 2, m[1] + (m[3] - h) / 2, w, h }, true); }
   public async Task Start() { await Open(true); }
   protected override void Opened(CoreWebView2 c) { c.SetVirtualHostNameToFolderMapping("panel.example", app.Pages, CoreWebView2HostResourceAccessKind.DenyCors); c.Navigate("https://panel.example/decks/panel.html"); }      // .example never exists on the internet
   protected override void Heard(string what, Dictionary<string, object> m) { app.Do(this, what, m); }
-  protected override void OnFormClosing(FormClosingEventArgs e) { if (e.CloseReason == CloseReason.UserClosing) { e.Cancel = true; app.Closing(this); } base.OnFormClosing(e); }
+  protected override void OnFormClosing(FormClosingEventArgs e) { if (e.CloseReason == CloseReason.WindowsShutDown) app.Quit(); else if (!app.Over) { e.Cancel = true; app.Closing(this); } base.OnFormClosing(e); }
 }
 
 // a word on a real screen while the screens are being chosen, so everybody sees which one is which
 class Sign : Form {
   public string Id, Word = "", Small = "";
-  public Sign(Decks app) { FormBorderStyle = FormBorderStyle.None; ShowInTaskbar = false; StartPosition = FormStartPosition.Manual; BackColor = Color.FromArgb(11, 11, 11); ForeColor = Color.FromArgb(236, 236, 236); DoubleBuffered = true; AutoScaleMode = AutoScaleMode.None; ghost = app.Ghost; }
-  readonly bool ghost;
+  public Sign(Decks app) { FormBorderStyle = FormBorderStyle.None; ShowInTaskbar = false; StartPosition = FormStartPosition.Manual; BackColor = Color.FromArgb(11, 11, 11); ForeColor = Color.FromArgb(236, 236, 236); DoubleBuffered = true; AutoScaleMode = AutoScaleMode.None; }
   protected override bool ShowWithoutActivation { get { return true; } }
-  protected override CreateParams CreateParams { get { CreateParams p = base.CreateParams; p.ExStyle |= 0x80 | 0x08000000; if (ghost) p.ExStyle |= 0x80000 | 0x20; return p; } }      // not in Alt+Tab, never takes the keyboard
-  protected override void OnHandleCreated(EventArgs e) { base.OnHandleCreated(e); if (ghost) Win.SetLayeredWindowAttributes(Handle, 0, 1, 2); }
+  protected override CreateParams CreateParams { get { CreateParams p = base.CreateParams; p.ExStyle |= 0x80 | 0x08000000; if (Decks.Ghost) p.ExStyle |= 0x80000 | 0x20; return p; } }      // not in Alt+Tab, never takes the keyboard
+  protected override void OnHandleCreated(EventArgs e) { base.OnHandleCreated(e); if (Decks.Ghost) Win.SetLayeredWindowAttributes(Handle, 0, 1, 2); }
   protected override void OnPaint(PaintEventArgs e) {
     Rectangle r = ClientRectangle; e.Graphics.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAlias;
     using (var f = new Font("Segoe UI Semibold", Math.Max(12, Math.Min(r.Height * .24f, r.Width * .12f)), FontStyle.Regular, GraphicsUnit.Pixel)) using (var g = new Font("Segoe UI", Math.Max(10, r.Height * .06f), FontStyle.Regular, GraphicsUnit.Pixel)) using (var b = new SolidBrush(ForeColor)) using (var s = new StringFormat(StringFormatFlags.NoWrap)) {
@@ -137,19 +136,22 @@ class Ear : Form {
 }
 
 class Decks : ApplicationContext {
-  public const string TITLE = "Upgrade Your Deck"; public readonly string Url, Pages; public readonly bool Ghost, Profiles; public readonly Icon Icon; public readonly Color Back;
+  public const string TITLE = "Upgrade Your Deck"; public readonly string Url, Pages; public static readonly bool Ghost = Environment.GetEnvironmentVariable("UYD_GHOST") == "1"; public readonly bool Profiles; public readonly Icon Icon; public readonly Color Back;
   readonly string dir, data, fake, log; readonly int port; readonly uint knock; readonly Choices choices; readonly Ear ear; readonly SynchronizationContext ui; readonly System.Windows.Forms.Timer settle = new System.Windows.Forms.Timer(), pulse = new System.Windows.Forms.Timer(); readonly Win.Hook hook; readonly IntPtr hooked;
   readonly List<Deck> decks = new List<Deck>(); readonly List<Sign> signs = new List<Sign>(); Panel panel; Task<CoreWebView2Environment> env; List<Spot> spots = new List<Spot>(); List<Dictionary<string, object>> last = new List<Dictionary<string, object>>(); Dictionary<string, int> picked;
   bool hidden, choosing, quitting, hinted, later, asking, busy, again; string seen = "", note = "", gone = ""; int again_, playing; bool quiet = true; DateTime turned = DateTime.MinValue;
 
   public Decks(string dir, int port, string data) {
-    this.dir = dir; this.port = port; this.data = data; Url = "http://127.0.0.1:" + port; Pages = Path.Combine(dir, "app"); log = Path.Combine(data, "decks.log"); Ghost = Env("UYD_GHOST") == "1"; Profiles = Env("UYD_PROFILES") != "shared"; fake = Env("UYD_SCREENS"); Directory.CreateDirectory(data);
+    this.dir = dir; this.port = port; this.data = data; Url = "http://127.0.0.1:" + port; Pages = Path.Combine(dir, "app"); log = Path.Combine(data, "decks.log"); Profiles = Env("UYD_PROFILES") != "shared"; fake = Env("UYD_SCREENS"); Directory.CreateDirectory(data);
     Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); Back = Color.FromArgb(0xDC, 0xDC, 0xDC); var b = System.Text.RegularExpressions.Regex.Match(File.ReadAllText(Path.Combine(Pages, "ui", "look.css")), @"--back:\s*#([0-9a-fA-F]{6})"); if (b.Success) Back = Color.FromArgb(255, Color.FromArgb(Convert.ToInt32(b.Groups[1].Value, 16)));
     choices = new Choices(data); knock = Win.RegisterWindowMessage("UpgradeYourDeckShow" + port); ear = new Ear(Heard); if (SynchronizationContext.Current == null) SynchronizationContext.SetSynchronizationContext(new WindowsFormsSynchronizationContext()); ui = SynchronizationContext.Current;
     settle.Tick += delegate { settle.Stop(); Arrange(); if (--again_ > 0) { settle.Interval = 2500; settle.Start(); } }; pulse.Interval = 2000; pulse.Tick += delegate { Pulse(); }; pulse.Start();
     hook = delegate { foreach (Deck d in decks) d.Raise(); if (panel != null && panel.Visible) Win.SetWindowPos(panel.Handle, (IntPtr)(-1), 0, 0, 0, 0, 0x13); }; hooked = Win.SetWinEventHook(3, 3, IntPtr.Zero, hook, 0, 0, 0);      // another program came to the front: stay above it
-    string v = ""; try { v = CoreWebView2Environment.GetAvailableBrowserVersionString(); } catch (WebView2RuntimeNotFoundException) { } Say("Deck windows started, WebView2 " + (v == "" ? "missing" : v) + ", " + Environment.OSVersion.VersionString); Arrange();
+    string v = ""; try { v = CoreWebView2Environment.GetAvailableBrowserVersionString(); } catch (WebView2RuntimeNotFoundException) { } Say("Deck windows started, WebView2 " + (v == "" ? "missing" : v) + ", " + Environment.OSVersion.VersionString);
+    Application.ThreadException += delegate(object o, ThreadExceptionEventArgs x) { Say("Error: " + x.Exception); };      // the music goes on, so no error window over the decks. It is in the log
+    ui.Post(delegate { Arrange(); }, null);
   }
+  public bool Over { get { return quitting; } }
   static string Env(string n) { return Environment.GetEnvironmentVariable(n) ?? ""; }
   public void Say(string s) { try { File.AppendAllText(log, DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss.fff", CultureInfo.InvariantCulture) + "  " + s + "\r\n"); } catch (IOException) { } catch (UnauthorizedAccessException) { } }
 
@@ -325,7 +327,7 @@ static class Program {
   [STAThread] static int Main(string[] args) {
     string dir = AppDomain.CurrentDomain.BaseDirectory.TrimEnd('\\'), data = File.Exists(Path.Combine(dir, "installed.txt")) ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Upgrade Your Deck") : Path.Combine(dir, "data"), exe = Path.Combine(dir, "player.exe"), stick = Path.Combine(dir, "demo-stick"); int port = 8790; bool demo = false, only = false;
     for (int i = 0; i < args.Length; i++) { if (args[i] == "--demo") demo = true; else if (args[i] == "--attach") only = true; else if (args[i] == "--port" && i + 1 < args.Length) port = int.Parse(args[++i]); else if (args[i] == "--data" && i + 1 < args.Length) data = Path.GetFullPath(args[++i]); }
-    Application.EnableVisualStyles(); Application.SetCompatibleTextRenderingDefault(false); string url = "http://127.0.0.1:" + port;
+    Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException); Application.EnableVisualStyles(); Application.SetCompatibleTextRenderingDefault(false); string url = "http://127.0.0.1:" + port;
     bool first; using (var one = new Mutex(true, @"Local\UpgradeYourDeckScreens" + port, out first)) {
       if (!first) { Win.PostMessage((IntPtr)0xFFFF, Win.RegisterWindowMessage("UpgradeYourDeckShow" + port), IntPtr.Zero, IntPtr.Zero); return 0; }      // already running: show the decks again
       string runs = Version(url), mine = File.ReadAllText(Path.Combine(dir, "VERSION")).Trim();      // null: no player there
