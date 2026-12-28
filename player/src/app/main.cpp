@@ -378,6 +378,7 @@ int main()
     // Ohne DDJ rechnet derselbe Faden immer, in Echtzeit und ohne Ausgabe.
     std::thread clock([&] {
         static float buf[256 * 4];
+        if (dry) SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_TIME_CRITICAL);     // Vorrang wie der Faden des Tontreibers, sonst messen Tests nur die übrige Last
         double t = now_s();
         const double per = 256 / g_rate;
         while (!g_quit) {
