@@ -81,9 +81,9 @@ class Deck : Pane {
   public bool AtPlace() { return !full || Screens.At(Handle, What.At); }
   // puts the window where it belongs. A window on the laptop is only placed when it opens, after that people move it themselves
   public void Put() {
-    if (full != What.Full) { full = What.Full; Dress(); }
+    bool other = full != What.Full; if (other) { full = What.Full; Dress(); }
     if (full) { if (WindowState != FormWindowState.Normal) WindowState = FormWindowState.Normal; Screens.Place(Handle, What.At, true); if (!Decks.Ghost) Win.Fullscreen(Handle, true); }
-    else if (web == null || TopMost) Restore();
+    else if (web == null || other) Restore();
   }
   void Restore() { Win.Fullscreen(Handle, false); int[] w = Plan.Window(What.At, What.Role); Screens.Place(Handle, w, false); }
   public void Raise() { if (full && Visible) Win.SetWindowPos(Handle, (IntPtr)(-1), 0, 0, 0, 0, 0x13); }
@@ -209,10 +209,11 @@ class Decks : ApplicationContext {
   async void Arrange() {
     if (quitting) return; if (busy) { again = true; return; } busy = true;
     try {
-      LookAtScreens(); Turns(); if (choosing) { ShowPanel("choose"); return; }
+      LookAtScreens(); Turns(); if (choosing && gone != "" && choices.Kind != "") { choosing = false; Signs(null); if (panel != null) panel.Hide(); Say("The deck screens are back"); }      // the small window only came because they were gone
+      if (choosing) { ShowPanel("choose"); return; }
       Plan p = Plan.For(spots, choices.Kind != "" ? choices.Now : new List<Dictionary<string, object>>(), last); if (choices.Kind != "") { try { choices.Use(); } catch (IOException) { } catch (UnauthorizedAccessException) { } last = choices.Now; }
       if (p.Decks.Count == 0) { gone = p.Lost; foreach (Deck d in decks) d.Hide(); Choose(null); return; }
-      gone = ""; note = later ? "" : p.Lost == "both" ? "" : p.Lost != "" ? p.Lost : p.New ? "new" : ""; if (hidden) return;
+      gone = ""; note = later ? "" : p.Lost == "both" ? "" : p.Lost != "" ? p.Lost : p.New ? "new" : ""; if (hidden) { ShowPanel("hidden"); return; }
       foreach (Deck d in decks.ToArray()) { Show s = p.Decks.Find(delegate(Show x) { return x.Role == d.What.Role; }); if (s != null) continue; if (p.Lost != "" && d.What.Role != 3) d.Hide(); else { decks.Remove(d); d.Dispose(); } }      // a lost one only hides, so it is back at once
       foreach (Show s in p.Decks) {
         Deck d = decks.Find(delegate(Deck x) { return x.What.Role == s.Role; });

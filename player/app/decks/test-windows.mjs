@@ -1,12 +1,12 @@
 // Tries the deck windows without real screens: invented screens, windows that nobody can see or click, two demo tracks without sound.
-// Needs app\decks\build.ps1 first. Call: node test-windows.mjs [FOLDER FOR PICTURES]. The four parts run side by side, each with its own player
+// Needs app\decks\build.ps1 first. Call: node test-windows.mjs [FOLDER FOR PICTURES]. The six parts run side by side, each with its own player
 import { spawn, execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync, readFileSync, rmSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { tmpdir } from 'node:os';
 const PART = process.env.UYD_PART;
-if (!PART) { const r = await Promise.all(['screens', 'menu', 'faults', 'closing'].map(p => new Promise(ok => { let o = ''; const c = spawn(process.execPath, process.argv.slice(1), { env: { ...process.env, UYD_PART: p } }); c.stdout.on('data', d => o += d); c.stderr.on('data', d => o += d); c.on('exit', n => { console.log(`\n  ${p}\n${o}`); ok(n); }); }))); process.exit(r.some(Boolean) ? 1 : 0); }
+if (!PART) { const r = await Promise.all(['screens', 'lid', 'menu', 'faults', 'closing', 'laptop'].map(p => new Promise(ok => { let o = ''; const c = spawn(process.execPath, process.argv.slice(1), { env: { ...process.env, UYD_PART: p } }); c.stdout.on('data', d => o += d); c.stderr.on('data', d => o += d); c.on('exit', n => { console.log(`\n  ${p}\n${o}`); ok(n); }); }))); process.exit(r.some(Boolean) ? 1 : 0); }
 const HERE = dirname(fileURLToPath(import.meta.url)), APP = process.env.APP || join(HERE, '../../dist/deck-windows'), pics = process.argv[2], tmp = join(tmpdir(), 'uyd-windows-' + PART + process.pid), data = join(tmp, 'data'), PORT = 20000 + Math.floor(Math.random() * 20000), CDP = PORT + 1, U = `http://127.0.0.1:${PORT}`;
 const wait = ms => new Promise(r => setTimeout(r, ms)); mkdirSync(data, { recursive: true }); if (pics) mkdirSync(pics, { recursive: true });
 let bad = 0; const check = (ok, t, x = '') => { console.log(`  [${ok ? ' OK ' : 'FAIL'}] ${t}${x !== '' ? ': ' + x : ''}`); if (!ok) bad++; };
@@ -14,14 +14,14 @@ const id = (model, n) => `\\\\?\\DISPLAY#${model}#5&1&0&UID${n}#{x}`, LAP = `${i
 const env = { ...process.env, UYD_SCREENS: file, UYD_GHOST: '1', UYD_DEBUG_PORT: String(CDP) }, args = ['--demo', '--port', String(PORT), '--data', data];
 let app, over; const begin = () => { over = false; app = spawn(join(APP, 'Deck Screens.exe'), args, { env, stdio: 'ignore' }); app.on('exit', () => { over = true; }); };
 // the windows of the program as Windows sees them, in real pixels, and a way to send them a message
-const PS = `Add-Type @"
+const PS = `Add-Type -OutputAssembly "${join(tmp, 'w.dll')}" @"
 using System; using System.Text; using System.Runtime.InteropServices; public class W { public delegate bool E(IntPtr h, IntPtr l); [StructLayout(LayoutKind.Sequential)] public struct R { public int L, T, X, B; }
 [DllImport("user32.dll")] public static extern bool EnumWindows(E p, IntPtr l); [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint p); [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h); [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out R r); [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetWindowTextW(IntPtr h, StringBuilder s, int n); [DllImport("user32.dll")] public static extern int GetWindowLong(IntPtr h, int i); [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l); [DllImport("user32.dll")] public static extern IntPtr SetThreadDpiAwarenessContext(IntPtr v); [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h, IntPtr a, int x, int y, int w, int e, uint f); [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int n);
 public static string All(uint pid, string to, uint m, int w) { SetThreadDpiAwarenessContext((IntPtr)(-4)); var o = new StringBuilder(); EnumWindows(delegate(IntPtr h, IntPtr l) { uint p; GetWindowThreadProcessId(h, out p); if (p != pid) return true; var s = new StringBuilder(200); GetWindowTextW(h, s, 200); R r; GetWindowRect(h, out r);
 if (to != "" && s.ToString() == to) { if (m == 1) SetWindowPos(h, IntPtr.Zero, 5, 5, 300, 200, 0x14); else if (m == 2) ShowWindow(h, 6); else PostMessage(h, m, (IntPtr)w, IntPtr.Zero); } if (IsWindowVisible(h) && s.Length > 0) o.Append(s + "|" + r.L + "," + r.T + "," + (r.X - r.L) + "," + (r.B - r.T) + "|" + ((GetWindowLong(h, -20) & 8) != 0 ? "top" : "") + ((GetWindowLong(h, -16) & 0xC00000) == 0xC00000 ? "frame" : "") + "\\n"); return true; }, IntPtr.Zero); return o.ToString(); } }
 "@
-`;
-const windows = (to = '', msg = 0, w = 0) => execFileSync('powershell', ['-NoProfile', '-Command', PS + `[W]::All(${app.pid}, '${to}', ${msg}, ${w})`], { encoding: 'utf8' }).split('\n').map(x => x.trim()).filter(Boolean).sort();
+`; execFileSync('powershell', ['-NoProfile', '-Command', PS]);
+const windows = (to = '', msg = 0, w = 0) => execFileSync('powershell', ['-NoProfile', '-Command', `Add-Type -Path '${join(tmp, 'w.dll')}'; [W]::All(${app.pid}, '${to}', ${msg}, ${w})`], { encoding: 'utf8' }).split('\n').map(x => x.trim()).filter(Boolean).sort();
 const has = (l, name, at, kind) => l.some(x => { const [n, a, k] = x.split('|'); return n === name && (!at || a === at) && (kind === undefined || k === kind); }), text = l => l.join('  ') || 'no window';
 const screens = async (...l) => { writeFileSync(file, l.join('\n')); windows('Upgrade Your Deck messages', 0x7E); await wait(1800); };      // what Windows tells every program when the screens change
 const pages = new Map(); async function page(part) {
@@ -40,6 +40,7 @@ try {
   await screens(LAP, L, R); w = windows(); check(has(w, 'Right deck', '1920,600,1024,600', 'top'), 'plugged in again: back at once', text(w)); check(!await a.js(`!!${S}.querySelector('.note')`), 'message is gone');
   await screens(LAP, L); await screens(LAP, L, R2.replace('1920,600', '2944,0')); w = windows(); check(has(w, 'Right deck', '2944,0,1024,600', 'top'), 'plugged into another connector', text(w));
   await screens(LAP, L); await press(a, 'both'); w = windows(); check(has(w, 'Both decks', '1920,0,1024,600', 'top') && !has(w, 'Left deck'), 'one click: both sides on the screen that is left', text(w)); await (await page('deck=both')).shot('5-both.png');
+  } else if (PART === 'lid') {
   await screens(L.replace('1920,0', '0,0'), R.replace('1920,600', '1024,0')); w = windows(); check(has(w, 'Left deck', '0,0,1024,600', 'top') && has(w, 'Right deck', '1024,0,1024,600', 'top'), 'laptop closed: both decks move with their screens', text(w));
   await screens(LAP, L, R); w = windows(); check(has(w, 'Left deck', '1920,0,1024,600', 'top') && has(w, 'Right deck', '1920,600,1024,600', 'top'), 'laptop opened again', text(w));
   await screens(LAP, L.replace('1024,600', '1280,720'), R.replace('1024,600', '600,1024')); w = windows(); check(has(w, 'Left deck', '1920,0,1280,720') && has(w, 'Right deck', '1920,600,600,1024'), 'other size, and turned by 90 degrees', text(w)); await screens(LAP, L, R);
@@ -49,6 +50,12 @@ try {
   check(has(w, 'Left deck', '1920,600,1024,600', 'top') && has(w, 'Right deck', '1920,0,1024,600', 'top'), 'swap left and right', text(w)); await press(a, 'menu'); await press(a, 'swap');
   a = await page('deck=1'); await press(a, 'menu'); await press(a, 'hide'); w = windows(); check(!has(w, 'Left deck') && !has(w, 'Right deck') && has(w, 'Upgrade Your Deck'), 'decks hidden, a small window shows the way back', text(w)); p = await page('panel.html'); await p.shot('6-hidden.png'); check((await status()).playing === 2, 'the music goes on'); await p.js("document.querySelector('[data-do=show]').click()"); await wait(1500); w = windows(); check(has(w, 'Left deck') && has(w, 'Right deck'), 'shown again', text(w));
   spawn(join(APP, 'Deck Screens.exe'), args, { env, stdio: 'ignore' }); await wait(2000); check(windows().length === 2, 'a second double click opens nothing twice', text(windows()));
+  } else if (PART === 'laptop') {
+  await screens(LAP); w = windows(); check(!has(w, 'Left deck') && !has(w, 'Right deck') && has(w, 'Upgrade Your Deck'), 'both deck screens gone: only the small window on the laptop', text(w)); await (await page('panel.html')).shot('9-all-gone.png'); check((await status()).playing === 2, 'the music goes on');
+  await screens(LAP, L, R); w = windows(); check(has(w, 'Left deck', '1920,0,1024,600', 'top') && has(w, 'Right deck', '1920,600,1024,600', 'top') && !has(w, 'Upgrade Your Deck'), 'both back: decks come back by themselves', text(w));
+  const choose = async (no, role) => { a = await page('deck='); await press(a, 'menu'); await press(a, 'screens'); const q = await page('panel.html'); await wait(500); await q.js(`document.querySelector('[data-id="${no}"][data-role="${role}"]').click()`); await q.js("document.querySelector('[data-do=use]').click()"); await wait(3500); return windows(); };
+  w = await choose(2, 3); check(w.length === 1 && has(w, 'Both decks', '1920,0,1024,600', 'top'), 'change screens: both sides on one screen', text(w)); w = await choose(1, 3); check(w.length === 1 && has(w, 'Both decks', '192,134,1536,864', 'frame'), 'change screens: a normal window on the laptop, not in front of everything', text(w));
+  await screens(LAP); w = windows(); check(w.length === 1 && has(w, 'Both decks', '192,134,1536,864', 'frame'), 'screens unplugged: the window on the laptop stays', text(w));
   } else if (PART === 'faults') {
   // the page of one deck fails, then the whole browser part
   await a.send('Page.enable'); a.send('Page.crash'); await wait(5000); pages.clear(); a = await page('deck=1'); check(await a.js("!!document.querySelector('#deck-menu') && typeof D === 'object'"), 'page crashed: loads again by itself'); check((await status()).playing === 2, 'the music goes on');

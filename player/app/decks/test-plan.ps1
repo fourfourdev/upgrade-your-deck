@@ -31,6 +31,7 @@ try {
   Look $LAP, $L | Out-Null; Is 'one gone, both sides on the other' (Choose @($LAP, $L) @{ $L = 3 }) 'both=L'; Is 'the pair is complete again' (Look $LAP, $L, $R) 'left=L, right=R'; Is 'a TV on top changes nothing' (Look $LAP, $L, $R, $TV) 'left=L, right=R'
   Fresh; Look @($LAP) | Out-Null; Is 'tried on the laptop first' (Choose @($LAP) @{ $LAP = 3 }) 'both=laptop window'; Is 'then two screens are connected' (Look $LAP, $L, $R) 'both=laptop window, new'
   Fresh; Look $L, $R | Out-Null; Is 'closed at the very first start' (Choose @($L, $R) @{ $L = 1; $R = 2 }) 'left=L, right=R'; Is 'opened later' (Look $LAP, $L, $R) 'left=L, right=R'
+  Fresh; New-Item -ItemType Directory -Force $folder | Out-Null; $set = [Choices]::Set([Collections.Generic.List[string]]@($LAP, $L, $R)); [IO.File]::WriteAllText("$folder\screens.json", (ConvertTo-Json @{ screens = @(@{ role = 3; id = $L; main = $false }); with = $set } -Depth 4)); Is 'both sides on one of two screens, chosen with Setup.cmd: not asked again' (Look $LAP, $L, $R) 'both=L'
   Is 'window on the laptop' ([Plan]::Window([int[]]@(0, 0, 1920, 1200), 3) -join ',') '192,134,1536,864'
 } finally { Remove-Item $folder -Recurse -Force -ErrorAction SilentlyContinue }
 if ($script:bad) { Write-Host "`n  $script:bad cases are wrong." -ForegroundColor Red; exit 1 }; Write-Host "`n  All cases are right." -ForegroundColor Green; exit 0

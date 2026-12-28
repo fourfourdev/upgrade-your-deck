@@ -19,7 +19,7 @@ public class Choices {
   // all connected screens, and how many of them are not the one people work on
   public void Look(List<string> connected, int extra) {
     ids = connected; with = Set(ids); Dictionary<string, object> f = Read(file), k = Read(known); object v; f.TryGetValue("screens", out v); var now = List(v); string at = Text(f, "with");
-    if (now.Count > 0 && at != "") { object old; k.TryGetValue(at, out old); if (!Equal(List(old), now)) { k[at] = now; Write(known, k); } }      // also what was chosen with Setup.cmd
+    if (now.Count > 0 && at != "") { object old; k.TryGetValue(at, out old); if (!Equal(List(old), now)) { k[at] = now.ToArray(); Write(known, k); } }      // also what was chosen with Setup.cmd
     Running = KindOf(now); Lost = ""; foreach (var s in now) if (!Here(s)) Lost = Role(s) == 3 ? "both" : Role(s) == 2 ? "right" : "left";
     use = k.TryGetValue(with, out v) ? List(v) : new List<Dictionary<string, object>>(); Kind = Guide.Choice(KindOf(use), Gone(use), true, extra);
     if (Kind == "") { use = now; Kind = Guide.Choice(Running, Gone(now), false, extra); }
