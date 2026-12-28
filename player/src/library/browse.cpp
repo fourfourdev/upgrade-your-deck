@@ -19,7 +19,9 @@ void Browse::reset(std::shared_ptr<const Index> ix)
 {
     ix_ = std::move(ix);
     all_.tracks = ix_ ? ix_->all() : std::vector<uint32_t>{};
-    path_ = {{0, 0}}; list_ = nullptr; text_.clear(); view_.clear(); order_.clear();
+    path_ = {{0, 0}}; list_ = nullptr;
+    if (kids().size() > 1) path_[0].sel = 1;                // "All tracks" steht oben, vorgewählt ist wie immer die erste Playlist
+    text_.clear(); view_.clear(); order_.clear();
     order_[ALL] = {Sort::TITLE, false};
     sel_ = top_ = 0; back_ = 0; fits_ = menu_ = bar_ = false; seq_++; rev_++;
 }

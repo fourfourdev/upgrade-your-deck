@@ -33,6 +33,20 @@ The programs are not signed yet, so Windows may warn you on the first start. [Th
 - Set Windows to do nothing when you close the lid, for mains and for battery. Otherwise the laptop goes to sleep and the music stops.
 - Touch needs a USB cable from each screen to the computer, HDMI alone does not carry it.
 
+### Finding a track
+
+"All tracks" at the top of the library shows everything on the stick. The search looks through title and artist of the whole stick, wherever you are. Case, accents and umlauts do not matter, and parts of words are enough: `jorg mu` finds Jörg Müller.
+
+- **Touch screen:** tap the search field, a keyboard appears. Swipe through the list or drag the bar on the right. Tapping a track selects it and shows the load buttons.
+- **Laptop:** just start typing while the library is open. `/` or Ctrl+F opens library and search. Arrow keys and Page Up/Down move, Enter shows the load buttons, then 1 to 4 loads to that deck. Esc goes one step back.
+- **Controller:** turn BROWSE quickly to get through long lists, SHIFT + BROWSE jumps to the next letter, tempo or key. SHIFT + VIEW opens Fits and the sort order: turn to choose, press to confirm.
+
+You can sort by title, artist, BPM, key, time and the date you added the track in rekordbox. Playlists start in their own order. **Fits** only shows tracks that go with the running deck: same or neighbouring key on the Camelot wheel, or its major/minor partner, and a tempo at most 6 % away. Half and double tempo do not count.
+
+Tracks that ran for a minute turn grey with a tick, until the player has had a break of six hours. Tracks that cannot be played are marked with the reason.
+
+Searching and sorting never load anything. A deck that is playing cannot be overwritten.
+
 ### Hot cues and your stick
 
 **The player does not change your stick** unless you switch that on. Hot cues you set or delete are kept on this computer in `data\hotcues.txt` and are back the next time you load the track from that stick. They never show up on another stick, and if you changed the cue in rekordbox since, the one from rekordbox counts. Delete that file to get back the ones from the stick.
@@ -69,6 +83,7 @@ Your rekordbox collection never changes. Exporting a track again replaces its ho
 - Pulling the controller or the USB stick while playing. The music position keeps running, a message appears on the screens, and both are picked up again without a restart. So far only simulated.
 - Audio buffers above 256 samples
 - Loops, beat loops, beat jump, quantize, slip and reverse
+- Searching, sorting, Fits and swiping in the library
 - Hot cues that hold a loop, track search, crossfader and headphone cue
 - Key Sync and Key Reset
 - 4 Color FX. How they sound is estimated, not compared with rekordbox.
@@ -99,11 +114,13 @@ Tests that need no controller (their output is in German):
 ```
 build\Release\pruefen.exe kern                 decks, timing, tempo and sound
 build\Release\pruefen.exe stick D:             decodes every track on the stick and compares it with its waveform
+build\Release\pruefen.exe library D:            search and sort times with the tracks on the stick
 build\Release\pruefen.exe hotcues D: WORKFOLDER   writes hot cues into copies of the analysis files
 build\Release\pruefen.exe belegung WORKFOLDER     controller files and the MIDI monitor
 node tests\oberflaeche.mjs D: WORKFOLDER       the whole player with an invisible Chrome
 python tests\make_stick.py FOLDER               makes a small stick with test tones
 node tests\stoerung.mjs FOLDER_A FOLDER_B WORKFOLDER   pulls controller and stick, broken data, taps
+node tests\library.mjs FOLDER WORKFOLDER        search, sorting, swiping (python tests\make_stick.py FOLDER 60 1000 Test gross)
 ```
 
 ## More

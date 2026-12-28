@@ -1185,6 +1185,8 @@ static void test_library(const std::string& root)
     double now = 1000;
     auto rowsof = [&] { return B.list() ? (int)B.list()->size() : -1; };
     B.key(Browse::VIEW, 0, now); now += 1; B.key(Browse::PRESS, 1, now);
+    check(rowsof() > 0 && rowsof() < n, "vorgewählt ist die erste Playlist", rowsof());
+    now += 1; B.key(Browse::BACK, 0, now); now += 1; B.key(Browse::TURN, -1, now); now += 1; B.key(Browse::PRESS, 1, now);
     check(rowsof() == n, "\"All tracks\" steht ganz oben und enthält alles", rowsof());
     B.key(Browse::BACK, 0, now); B.tap(2, 0, now); B.key(Browse::PRESS, 1, now);
     const auto own = *B.list();
