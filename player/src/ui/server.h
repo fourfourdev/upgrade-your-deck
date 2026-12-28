@@ -11,3 +11,4 @@ struct ServerHooks {
 };
 bool server_start(int port, const std::string& web_dir, ServerHooks h);
 std::string json_field(const std::string& body, const std::string& key);       // Wert eines flachen JSON-Objekts als Text
+std::string url_text(const std::string& s);                                       // %C3%BC = ü, wie encodeURIComponent es schreibt

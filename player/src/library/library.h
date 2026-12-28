@@ -10,6 +10,7 @@ struct TrackInfo {
     std::string root, stick;                            // Ordner und Kennung des Sticks, von dem er stammt; steckt inzwischen ein anderer, bleibt das hier
     double bpm = 0;
     int dur = 0;                                        // Sekunden
+    std::string added;                                  // Tag, an dem er in die Sammlung kam, 2026-02-13, leer = unbekannt
 };
 struct Node { uint32_t id = 0, parent = 0, sort = 0; bool folder = false; std::string name; std::vector<uint32_t> tracks; };
 

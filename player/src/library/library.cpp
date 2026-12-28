@@ -106,7 +106,7 @@ bool Library::open(const std::string& root)
         t.id = p.le32(r + 0x48);
         t.bpm = p.le32(r + 0x38) / 100.0;
         t.dur = p.le16(r + 0x54);
-        t.title = s(17); t.path = s(20); t.anlz = s(14);
+        t.title = s(17); t.path = s(20); t.anlz = s(14); t.added = s(10);
         t.artist = artist[p.le32(r + 0x44)];
         t.key = key[p.le32(r + 0x20)];
         t.art = art[p.le32(r + 0x1C)];

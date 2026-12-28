@@ -32,6 +32,17 @@ std::string json_field(const std::string& b, const std::string& key)
     return b.substr(p, e == std::string::npos ? e : e - p);
 }
 
+std::string url_text(const std::string& s)
+{
+    auto hex = [](char c) { return c >= '0' && c <= '9' ? c - '0' : (c | 32) >= 'a' && (c | 32) <= 'f' ? (c | 32) - 'a' + 10 : -1; };
+    std::string o;
+    for (size_t i = 0; i < s.size(); i++) {
+        const int a = s[i] == '%' && i + 2 < s.size() ? hex(s[i + 1]) : -1, b = a >= 0 ? hex(s[i + 2]) : -1;
+        if (b >= 0) { o += (char)(a << 4 | b); i += 2; } else o += s[i];
+    }
+    return o;
+}
+
 static bool put(Sock s, const std::string& d)
 {
     for (size_t o = 0; o < d.size();) {

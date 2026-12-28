@@ -8,6 +8,7 @@
 #include "../core/mixer.h"
 #include "../ddj/jogscreen.h"
 #include "../library/browse.h"
+#include "../library/played.h"
 #include "settings.h"
 #include "beatfx_ctl.h"
 #include "hotcues.h"
@@ -64,9 +65,13 @@ public:
     void screen_key(Browse::Key k, int val);
     void screen_tap(int no, uint32_t id, bool open);
     void screen_load(uint32_t id, int d);
+    void screen_find(const std::string& text);              // Suchen, Sortieren und Filtern laden nie einen Track
+    void screen_sort(const std::string& by);
+    void screen_fits(bool on);
+    void screen_keep();                                     // jemand wischt: Library offen lassen
     void show_settings(bool on);
-    void zoom_step(int n) { settings.zoom_step(-n); }       // nach rechts = hinein
-    void toggle_view() { settings.toggle_view(); }
+    void zoom_step(int n);                                  // nach rechts = hinein. Bei offener Library: zum nächsten Buchstaben
+    void toggle_view();                                     // bei offener Liste: Leiste mit Sortierung und "Fits"
     void set_layer(int side, int d) { layer_[side] = d; }           // side 0/1, d = Decknummer 0..3
     int layer(int side) const { return layer_[side]; }
     void tick(double now);                      // etwa 50-mal je Sekunde
@@ -75,6 +80,8 @@ public:
     std::string track_json(uint32_t id);
     std::string mini_json(uint32_t id);
     std::string browse_json();
+    std::string rows_json(int from);
+    void check_files(double secs);                          // sucht fehlende Dateien, höchstens so lange. Faden des Sticks, macht Pause, solange ein Track lädt
     Bytes cover(uint32_t id);
     void alert(const std::string& what, const std::string& text) { std::lock_guard<std::mutex> l(mx); alerts_[what] = text; }      // Streifen über alle Screens, leer = weg
     DeckView view(int d) { std::lock_guard<std::mutex> l(mx); return view_[d]; }
@@ -105,6 +112,12 @@ private:
     bool write_cue();                           // Ladefaden: einen wartenden Hot Cue auf den Stick, false = später wieder
     void tell(const std::string& s) { if (log && s != told_) log(s); told_ = s; }
     Browse browse_;
+    Played played_;
+    double tick_ = 0;
+    std::map<uint32_t, std::string> broken_;    // Tracks, die nicht spielen, mit Grund (unter mx)
+    std::vector<uint32_t> unchecked_;           // Dateien, nach denen noch niemand gesehen hat (unter mx)
+    std::vector<uint32_t> shown_;               // stehen gerade auf den Screens und kommen zuerst dran (unter mx)
+    std::set<uint32_t> on_decks();
     std::map<std::string, std::string> alerts_;
     DeckView view_[DECKS];
     Loading loading_[DECKS];
