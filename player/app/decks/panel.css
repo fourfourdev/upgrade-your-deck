@@ -1,0 +1,16 @@
+/* colours, background and type come from ui/look.css */
+*{box-sizing:border-box}html,body{height:100%;margin:0}
+body{background:var(--back) var(--back-image) center/cover;color:var(--ink);font:400 17px/1.45 var(--font);user-select:none;overflow:hidden}
+main{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:22px 32px;text-align:center}
+h1{margin:0;font-size:clamp(26px,3.6vw,40px);line-height:1.1;font-weight:var(--headline-weight);letter-spacing:var(--headline-space)}p{margin:0;color:var(--ink-2);max-width:62ch}
+.screens{display:flex;gap:16px;align-items:stretch;justify-content:center;flex-wrap:wrap}
+.card{width:250px;display:grid;gap:8px;align-content:start}
+.pic{height:138px;display:grid;place-items:center}.pic div{display:grid;place-content:center;gap:2px;background:#0b0d12;color:#fff;border-radius:6px;box-shadow:0 8px 20px rgb(0 0 0/.18);font-weight:650;overflow:hidden}.pic .off{background:#b9babd;color:#4a4c50;box-shadow:none}
+.pic small{font-weight:400;font-size:13px;opacity:.75}.pic.lap div{position:relative}.pic.lap .win{background:none;border:2px solid #6d727d;box-shadow:none;border-radius:4px;padding:8px 12px}
+.name{font-size:15px;color:var(--ink-2)}
+.pick{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+button{font:inherit;font-weight:600;color:var(--ink);border:0;border-radius:var(--button-round);min-height:44px;padding:0 16px;background:rgb(255 255 255/.55);cursor:pointer}button:hover{background:#fff}button:focus-visible{outline:3px solid #1f7ae0;outline-offset:2px}
+.pick button{font-size:15px;padding:0 8px}.pick button.on{background:var(--ink);color:var(--on-ink)}
+.turn{background:none;min-height:36px;font-size:14px;font-weight:500;text-decoration:underline;text-underline-offset:3px;color:var(--ink-2)}
+.go{display:flex;gap:12px;flex-wrap:wrap;justify-content:center}.go button{min-height:52px;padding:0 28px;font-size:18px}.go .main{background:var(--ink);color:var(--on-ink)}.go .stop{background:#c81e1e;color:#fff}.go button:disabled{opacity:.35;cursor:default}
+@media (max-height:560px){main{gap:12px;padding:12px 20px}.pic{height:112px}.card{width:220px}}
