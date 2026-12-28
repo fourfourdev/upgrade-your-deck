@@ -107,22 +107,25 @@ function advance(now) {
 }
 // Library: der Player schickt 12 Zeilen rund um die Markierung
 const IC = { USB1: 'usb', Settings: 'gear' };
-const rowOf = r => ({ id: r.id, title: r.title, artist: r.artist, bpm: parseFloat(String(r.bpm ?? '').replace(',', '.')) || 0, key: cam(r.key), cover: r.id ? `/cover/${r.id}${ver()}` : '', mini: miniOf(r.id) });
+const rowOf = r => ({ id: r.id, title: r.title, artist: r.artist, bpm: r.bpm || 0, key: cam(r.key), dur: r.dur || 0, date: r.date || '', played: !!r.played, bad: r.bad || '', g: r.g || '', cover: r.id ? `/cover/${r.id}${ver()}` : '', mini: miniOf(r.id) });
+let libSeen = null;
 SRC = {
   partner: () => ((ST && ST.layer || [1, 2])[1 - SIDE]) - 1,
   decks() { const ly = (ST && ST.layer || [1, 2]).map(x => x - 1); return view === 'solo' ? [ly[SIDE]] : view === 'dual' ? [SIDE, SIDE + 2] : view === 'duo' ? ly : [0, 1, 2, 3]; },
+  track: rowOf,
   library() {
-    const d = libData || { wait: true }, menu = d.title === 'SOURCE', rows = (d.rows || []).map(rowOf), tree = d.focus !== 'list', first = !tree && d.rows && d.rows[0] && d.rows[0].no ? d.rows[0].no - 1 : 0, src = d.src || 'USB1';
-    const its = tree ? (d.tree || []).map(e => ({ name: e.name, level: e.level, sub: e.n, icon: menu ? IC[e.name] : e.pl ? 'list' : d.lib ? 'folder' : 'list' })) : rows;
-    const note = d.wait && !its.length ? (d.src ? d.src + ' is opening …' : 'Reading list …') : its.length ? '' : tree ? 'No entries' : 'Playlist is empty';
-    return { title: menu ? 'Sources' : tree && d.title === 'PLAYLIST' ? 'USB1' : d.title || '', src: menu || d.title === src || (tree && d.title === 'PLAYLIST') ? '' : src, root: menu, count: tree ? its.length : d.count || its.length, sel: (tree ? d.tree_sel : d.sel) ?? -1, first, items: its, kind: tree ? 'dirs' : 'tracks', peek: tree ? rows : null, msg: d.msg, note };
+    const d = libData || { wait: true }, menu = d.title === 'SOURCE', tree = d.focus !== 'list', first = !tree && d.rows && d.rows[0] && d.rows[0].no ? d.rows[0].no - 1 : 0, fresh = libSeen !== d; libSeen = d;
+    if (fresh || !d._rows) d._rows = (d.rows || []).map(rowOf);
+    const items = tree ? (d.tree || []).map(e => ({ name: e.name, level: e.level, sub: e.n, icon: menu ? IC[e.name] : e.all ? 'all' : e.pl ? 'list' : 'folder' })) : null;
+    return { kind: tree ? 'dirs' : 'tracks', title: menu ? 'Sources' : tree && d.title === 'PLAYLIST' ? 'USB1' : d.title || '', root: menu, rev: d.rev ?? 0, count: tree ? items.length : d.count || 0, of: d.of || 0, abs: first + Math.max(0, (tree ? d.tree_sel : d.sel) ?? 0), first, fresh, rows: tree ? null : d._rows, items, peek: tree ? d._rows : null,
+      q: d.q || '', sort: d.sort || 'order', down: !!d.down, bar: d.bar || null, all: !!d.all, dates: !!d.dates, fits: d.fits || {}, msg: d.msg, note: d.wait ? 'Reading list …' : tree && !items.length ? 'No entries' : '' };
   },
-  // Maus oder Touch: erst markieren, ein zweiter Klick auf dieselbe Zeile öffnet bzw. lädt auf das Deck dieser Seite. Geteilt sagen die Knöpfe in der Zeile, wohin
-  row(no, id, marked) { if (!marked) post('/lib', { kind: 'tap', val: no, id }); else if (!id) post('/lib', { kind: 'open', val: no }); else if (ziel !== null || acts.length === 1) SRC.load(id, ziel ?? act); },
+  // Maus oder Touch: Ordner und Playlists öffnen sofort. Ein Track zeigt erst seine Load-Knöpfe, noch einmal tippen lädt auf das Deck dieser Seite. Geteilt sagen die Knöpfe, wohin
+  open(no) { post('/lib', { kind: 'open', val: no }); }, again(id) { if (ziel !== null || acts.length === 1) SRC.load(id, ziel ?? act); },
   load(id, deck) { post('/lib', { kind: 'load', val: deck + 1, id }); }, time(on) { post('/ui', { zeit: on ? 'lauf' : 'rest' }); }, layouts: DECK === 'both' ? ['duo', 'quad'] : null,
   back() { post('/lib', { kind: 'back', val: 0 }); }, title(i) { ziel = lib ? null : i; post('/lib', { kind: 'view', val: 0 }); }, openSet(on) { post('/ui', { open: on }); }, put(k, v) { post('/ui', { [k]: v }); } };
-$('#stage').addEventListener('wheel', e => { e.preventDefault(); const n = Math.sign(e.deltaY); if (lib) post('/lib', { kind: 'turn', val: n }); else if (!setOpen) post('/ui', { zoomstep: n }); }, { passive: false });
-addEventListener('keydown', e => { if (e.key === 'e' || e.key === 'E') SRC.openSet(!setOpen); else if (e.key === 'ArrowUp') post('/ui', { zoomstep: -1 }); else if (e.key === 'ArrowDown') post('/ui', { zoomstep: 1 }); });
+$('#stage').addEventListener('wheel', e => { e.preventDefault(); const n = Math.sign(e.deltaY); if (lib) libWheel(e); else if (!setOpen) post('/ui', { zoomstep: n }); }, { passive: false });
+addEventListener('keydown', e => { if (lib) return libKeys(e); if (e.key === '/' || e.ctrlKey && (e.key === 'f' || e.key === 'F')) { e.preventDefault(); SRC.title(act); const t = performance.now(); (function warten() { if (lib) openSearch(false); else if (performance.now() - t < 1500) setTimeout(warten, 30); })(); } else if (e.key === 'e' || e.key === 'E') SRC.openSet(!setOpen); else if (e.key === 'ArrowUp') post('/ui', { zoomstep: -1 }); else if (e.key === 'ArrowDown') post('/ui', { zoomstep: 1 }); });
 function tick(now) { advance(now); render(); requestAnimationFrame(tick); }
 paint(); D.forEach(k => { k.msg = { text: 'Starting …', grey: true }; }); build();
 const es = new EventSource('/events'); es.onmessage = e => take(JSON.parse(e.data)); es.onerror = () => { online = false; strip([{ what: 'player', text: 'The player is not running. Start it again.' }]); };

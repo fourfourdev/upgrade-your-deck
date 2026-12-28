@@ -92,7 +92,7 @@ if BIG:
         title = f'{R.choice(A)} {R.choice(B)}{R.choice(MIX)}' + (f' {i}' if i % 3 == 0 else '')
         ext, day = 'm4a' if i % 97 == 0 else 'wav', datetime.date(2019, 1, 1) + datetime.timedelta(days=R.randrange(2900))
         bpm = 0 if i % 211 == 0 else TRACKS[i - 1][2] if i <= 6 else R.choice([R.uniform(90, 112), R.uniform(118, 130), R.uniform(120, 150), R.uniform(168, 176)])
-        tables[0].append(track(i, title, bpm, R.randrange(len(names)) + 1, f'/Contents/{"weg" if i % 151 == 0 else "test"}{i}.{ext}', f'/PIONEER/USBANLZ/P{i % 1000:03}/{i:08}/ANLZ0000.DAT', 0 if i % 307 == 0 else R.randrange(24) + 1, SEC if i <= 6 else R.randrange(SEC, SEC + 400), '' if i % 503 == 0 else day.isoformat()))
+        tables[0].append(track(i, title, bpm, R.randrange(len(names)) + 1, f'/Contents/{"weg" if i % 151 == 0 else "test"}{i}.{ext}', f'/PIONEER/USBANLZ/P{i % 1000:03}/{i:08}/ANLZ0000.DAT', 0 if i % 307 == 0 else R.randrange(24) + 1, SEC if i <= 6 or i % 9 == 1 else R.randrange(SEC, SEC + 400), '' if i % 503 == 0 else day.isoformat()))
         order.append(i)
     R.shuffle(order)
     lists = [('Warm Up', order[:max(4, n0 // 50)]), ('Peak Time', order[n0 // 4:n0 // 4 + max(5, n0 // 20)]), ('Whole collection', order)]

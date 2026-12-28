@@ -47,7 +47,7 @@ const NT = { id: 0, title: '', artist: '', key: '', cover: '', W: null, n: 0, du
 const D = [0, 1, 2, 3].map(i => ({ i, v: NT, title: '', artist: '', pos: 0, dur: 0, bpm: 0, pct: 0, range: null, loop: null, playing: false, msg: null }));
 let view = 'solo', act = 0, acts = [0], MASTER = 1, zoom = 4, elapsed = false, lib = false, setOpen = false, si = 0;
 let VERSION = '';      // Versionsnummer des Players, steht oben in den Einstellungen
-let SRC = {};      // Datenquelle: decks(), put(k, v), openSet(an), layouts, library(), row(no, id, marked), load(id, deck), title(i), back()
+let SRC = {};      // Datenquelle: decks(), put(k, v), openSet(an), layouts, library(), track(zeile), open(no), again(id), load(id, deck), title(i), back()
 const ZOOMS = [.5, 1, 2, 4, 8, 16, 32];
 const nophase = () => S.phase === 'aus' || (view !== 'solo' && S.phase2 === 'aus');
 const partner = () => act === MASTER ? (SRC.partner ? SRC.partner() : act % 2 ? act - 1 : act + 1) : MASTER;      // Vergleichsdeck für die Phase
@@ -97,7 +97,7 @@ const parts = {
   loop: `<div class="loopbox">${LOOP}</div>`, bpm: `<div class="cell bpm num"><span class="lab"><span class="tag">Master</span>BPM</span><span class="bv"></span></div>` };
 let EL = [], AL = 0;      // AL: Höhe des Streifens mit Störungen; so viel gibt die Waveform ab, verdeckt wird nichts
 function build() {
-  const s = $('#screen'), np = nophase(), two = view === 'dual', show = SRC.decks(); s.className = [two ? 'duo dual' : view, np ? 'nophase' : '', lib ? 'libopen' : ''].join(' ');
+  const typing = document.activeElement === SQ, s = $('#screen'), np = nophase(), two = view === 'dual', show = SRC.decks(); s.className = [two ? 'duo dual' : view, np ? 'nophase' : '', lib ? 'libopen' : ''].join(' ');
   const head = 'open" role="button" tabindex="0" aria-label="Open library"', wav = '<div class="wave"><canvas></canvas><div class="msg"></div></div>', ov = '<div class="over"><canvas></canvas></div>', no = i => `<div class="no num">${FLOW}<span>${i + 1}</span></div>`, cl = i => view === 'solo' || acts.includes(i) ? ' act' : '';
   const syn = np ? '' : two ? `<div class="sync two">${show.map(i => `<div class="${i === MASTER ? 'm' : ''}"><b>${i === MASTER ? 'Master' : 'Deck'} ${i + 1}</b><div><canvas data-i="${i}"></canvas></div></div>`).join('')}</div>` : '<div class="sync"><canvas></canvas></div>';
   const deck = {
@@ -106,6 +106,7 @@ function build() {
     quad: i => `<section class="deck${cl(i)}" data-i="${i}"><div class="info ${head}><div class="q1">${no(i)}${parts.cover}${parts.name}</div><div class="q2"><div class="time num"></div><span class="tag">Master</span><div class="bpm num"><span class="bv"></span></div></div><div class="q3"><span class="key num"></span><span class="mid num tempo"></span><span class="range"></span>${FLAGS}${LOOP}</div><div class="pm"><canvas></canvas></div></div><div class="qr">${wav}${ov}</div></section>` }[two ? 'duo' : view];
   s.innerHTML = (view === 'duo' || two ? deck(show[0]) + syn + deck(show[1], true) : show.map(i => deck(i)).join('')) + (lib ? '<div class="lib"></div>' : '') + (setOpen ? '<div class="set"></div>' : '');
   EL = [...s.querySelectorAll('.deck')].map(el => { const r = { el, d: D[+el.dataset.i] }; for (const c of ['name b', 'name i', 'no', 'flow', 'cover', 'tl', 'len', 'orig', 'key', 'msg', 'tag', 'tempo', 'range', 'bv', 'loop', 'time', 'mt', 'ks']) r[c] = el.querySelector('.' + c); r.wave = el.querySelector('.wave canvas'); r.over = el.querySelector('.over canvas'); r.pm = el.querySelector('.pm canvas'); r.lb = r.loop.querySelector('b'); r.lu = r.loop.querySelector('u'); r.lr = r.loop.querySelector('i'); return r; });
+  if (lib) { s.querySelector('.lib').replaceWith(LIB); if (typing) SQ.focus({ preventScroll: true }); } else libClosed();
   fit(); if (lib) drawLib(); if (setOpen) drawSet(); render(performance.now()); if (SRC.built) SRC.built();
 }
 const put1 = (e, h, ph) => { if (!e) return; if (e._h !== h) { e._h = h; e.innerHTML = h; } if (e._p !== ph) { e._p = ph; e.classList.toggle('ph', !!ph); } };
@@ -272,37 +273,6 @@ function sync(cv, top, bot, mini) {
   if (showMs && !self) text(!run ? '-- ms' : (ms < -.5 ? '−' : ms > .5 ? '+' : '') + Math.abs(ms).toFixed(0) + ' ms', mini ? w : cx + edge + (S.phase === 'punkt' ? 14 : 18), cy + (mini ? 6 : 8), !run ? T.ph : ok ? T.ok : T.text, mini ? 'right' : 'left', (mini ? 18 : 24) + 'px Bahnschrift, sans-serif');
 }
 
-// ---------- Library ----------
-// SRC.library() liefert {src, title, root, count, sel, first, items, kind: 'tracks'|'dirs', msg, note}; first = Nummer des ersten Eintrags in items
-const ICON = { usb: '<rect x="7" y="9" width="12" height="15" rx="2"/><path d="M9.5 9V3h7v6M12 5.5v1M14 5.5v1"/>', cloud: '<path d="M8 20a5 5 0 0 1 .5-10 6.5 6.5 0 0 1 12 2A4 4 0 0 1 20 20z"/>', list: '<path d="M4 7h12M4 13h12M4 19h7M19.5 10v9"/><circle cx="17" cy="19.5" r="2.5"/>', folder: '<path d="M3 21V5h7l3 3h10v13z"/>', gear: '<circle cx="13" cy="13" r="3.5"/><path d="M13 3v3.5M13 19.5V23M3 13h3.5M19.5 13H23M6 6l2.4 2.4M17.600 17.600 20 20M20 6l-2.400 2.400M8.400 17.600 6 20"/>', box: '<rect x="3" y="5" width="20" height="16" rx="2"/><path d="M3 10h20M9 14h8"/>' };
-const icon = n => svg(26, 26, ICON[n] || ICON.list, 2).replace('width="26" height="26"', 'width="30" height="30"');
-// Bilder bleiben im Speicher, damit beim Blättern nichts flackert
-const IMG = new Map(); function image(slot, url, cls) { const id = slot + url; let im = IMG.get(id); if (!im) { im = new Image(); im.alt = ''; im.src = url; im.onerror = () => { im.style.visibility = 'hidden'; }; IMG.set(id, im); if (IMG.size > 300) IMG.delete(IMG.keys().next().value); } if (im.isConnected) im = im.cloneNode(); im.className = cls; return im; }
-let libTop = 0, libTap = -1, libWas = -1;      // libTap: Nummer der zuletzt angetippten Zeile; solange sie markiert ist, bleibt die Liste stehen. libWas: Markierung davor, bis der Player den Tipp bestätigt
-function drawLib() {
-  const el = $('.lib'); if (!el) return;
-  const m = SRC.library(), L = m.items, s = m.sel, N = Math.floor(({ solo: 476, dual: 476, duo: 388, quad: 668 }[view] - AL) / 59), tr = m.kind === 'tracks', R = D[other()], rn = 'Deck ' + (R.i + 1), total = m.count || L.length, x = s >= 0 ? L[s] : null;
-  const abs = m.first + Math.max(0, s); tap = abs === libTap, rand = tap || (libTap >= 0 && abs === libWas) ? 0 : 1; libTop = clamp(0, Math.max(0, total - N), abs < libTop + rand ? abs - rand : abs > libTop + N - 1 - rand ? abs - N + 1 + rand : libTop); if (rand) libTap = -1; const a = clamp(0, Math.max(0, L.length - N), libTop - m.first);
-  const vis = L.slice(a, a + N), on = t => t.id ? D.filter(d => d.v.id === t.id).map(d => `<span class="dk">${d.i + 1}</span>`).join('') : '';
-  const rows = vis.map((x, j) => { const i = a + j, c = i === s ? ' sel' : '';
-    const ld = tr && c && tap ? `<div class="ld">${acts.map(d => `<button type="button" data-ld="${d}" data-id="${x.id}">Load ${d + 1}</button>`).join('')}</div>` : '';
-    return tr ? `<div class="row${c}" data-n="${i}" data-no="${m.first + i}" data-id="${x.id}"><div class="nocov"></div><div class="t"><b>${on(x)}${esc(x.title)}</b><i>${esc(x.artist)}</i></div>${ld || `<canvas data-t="${i}"></canvas><div class="b num">${x.bpm ? x.bpm.toFixed(1) : ''}</div><div class="k num${fits(x.key, keyOf(R)) ? ' fit' : ''}">${esc(x.key)}</div>`}</div>`
-      : `<div class="row dir${c}" data-n="${i}" data-no="${m.first + i}" style="padding-left:${10 + (x.level || 0) * 24}px"><div class="ic">${icon(x.icon)}</div><b>${esc(x.name)}</b><div class="b num">${esc(x.sub)}</div></div>`; }).join('');
-  let side = '';
-  if (tr && x) {
-    const bpm = R.bpm || 0, p = x.bpm && bpm ? (bpm / x.bpm - 1) * 100 : null, f = fits(x.key, keyOf(R)), known = /^\d+[AB]$/.test(x.key) && keyOf(R);
-    side = `<div class="big"></div><h3>${esc(x.title)}</h3><p>${esc(x.artist)}</p><div class="f num"><span>${x.bpm ? x.bpm.toFixed(1) : '---.-'}</span><span class="key${f ? ' fit' : ''}"><b>${esc(x.key || '--')}</b></span>${x.dur ? `<span>${mmss(x.dur)}</span>` : ''}</div><div class="sw"><canvas></canvas></div>${known ? `<div class="fitline${f ? ' fit' : ''}">${f ? `Key matches ${rn}` : `Key does not match ${rn} (${esc(keyOf(R))})`}</div>` : ''}${p !== null ? `<div class="fitline">Tempo for ${bpm.toFixed(1).replace('.0', '')} BPM: ${p < 0 ? '−' : '+'}${Math.abs(p).toFixed(1)} %</div>` : ''}`;
-  } else if (x) side = `<h3 style="margin:0">${esc(x.name)}</h3><p>${esc(x.sub)}${typeof x.sub === 'number' ? ' Tracks' : ''}</p>${(m.peek || []).slice(0, view === 'duo' ? 5 : 8).map(t => `<div class="pk"><b>${esc(t.title)}</b><i>${esc(t.artist)}</i></div>`).join('')}`;
-  const th = Math.max(6, N / Math.max(N, total) * 100), foot = view === 'solo' || view === 'dual' ? SRC.decks().map(i => D[i]).map(d => `<div class="fd${acts.includes(d.i) ? ' act' : ''}" data-i="${d.i}"><div class="n">${d.i + 1}</div><b>${esc(d.title) || '– – –'}</b><span class="p">${esc(d.v.key)}</span><span class="r"></span><u></u></div>`).join('') : '';
-  el.innerHTML = `<div class="lh${m.msg ? (m.msg.kind === 'error' ? ' bad' : ' info') : ''}">${m.msg ? `<b>${esc(m.msg.text)}</b>` : `${m.root ? '' : svg(14, 22, '<path d="M11 3 3 11l8 8"/>')}${m.src ? `<i>${esc(m.src)}</i>` : ''}<b>${esc(m.title)}</b><span class="num">${tr && total ? abs + 1 + ' / ' + total : ''}</span>`}</div><div class="rows${!m.note && total > N ? ' sc' : ''}">${m.note ? `<p class="note">${esc(m.note)}</p>` : rows}${!m.note && total > N ? `<div class="sb"><u style="height:${th}%;top:${libTop / (total - N) * (100 - th)}%"></u></div>` : ''}</div><div class="side">${side}</div>${foot && `<div class="foot num">${foot}</div>`}`;
-  el.querySelectorAll('.row').forEach(r => { const i = +r.dataset.n, x = L[i]; if (tr && x.cover) r.querySelector('.nocov').replaceWith(image('r', x.cover, '')); const cv = tr && r.querySelector('canvas'); if (cv) mini(cv, x); });
-  if (tr && x) { if (x.cover) el.querySelector('.big').replaceWith(image('g', x.cover, 'big')); mini(el.querySelector('.sw canvas'), x); }
-  el._f = [...el.querySelectorAll('.fd')].map(e => ({ el: e, d: D[+e.dataset.i], r: e.querySelector('.r'), u: e.querySelector('u') })); footer();
-}
-function footer() { const el = $('.lib'); if (el && el._f) for (const f of el._f) { const d = f.d, left = Math.max(0, d.dur - d.pos), w = d.dur > 0 && left < WARN && d.playing; put1(f.r, d.dur > 0 ? '−' + mmss(left) : '--:--', false); f.u.style.width = d.dur > 0 ? `calc((100% - var(--nw)) * ${clamp(0, 1, d.pos / d.dur).toFixed(4)})` : '0'; f.el.classList.toggle('warn', w); f.el.classList.toggle('last', w && left < 10); } }
-// x.mini: Bytes der kleinen Waveform oder eine Funktion, die sie (später) liefert
-function mini(cv, x) { const o = typeof x.mini === 'function' ? x.mini(() => cv.isConnected && mini(cv, x)) : x.mini, [g, w, h] = ctx(cv); if (!o || !o.length) { g.fillStyle = T.line; g.fillRect(0, h - 2, w, 2); return; } g.setTransform(1, 0, 0, 1, 0, 0); graph(g, o, cv.width, cv.height); }
-
 // ---------- Einstellungen-Fenster ----------
 const val = k => k === 'view' ? view : S[k], dots = t => `<div class="dots">${[t.bg, t.acc, ...t.w.slice(0, 2)].map(c => `<i style="background:${c}"></i>`).join('')}</div>`;
 function drawSet() {
@@ -326,10 +296,8 @@ function render() {
 function press(e) {
   const at = s => e.target.closest(s); let x;
   if (at('.set')) { if (at('.sh button')) SRC.openSet(false); else if (x = at('.sg button')) { si = +x.dataset.r; SRC.put(SETS[si][0], SETS[si][2].find(o => String(o[0]) === x.dataset.v)[0]); } }
-  else if (x = at('[data-ld]')) SRC.load(+x.dataset.id, +x.dataset.ld);
-  else if (x = at('.row')) { const m = SRC.library(); libTap = +x.dataset.no; libWas = m.first + Math.max(0, m.sel); SRC.row(libTap, +x.dataset.id || 0, x.classList.contains('sel')); if (x.classList.contains('sel')) drawLib(); }
+  else if (libPress(e)) return;
   else if (at('.time')) SRC.time ? SRC.time(!elapsed) : elapsed = !elapsed;
-  else if (at('.lh')) SRC.back();
   else if (at('.open')) SRC.title(+at('.deck').dataset.i);
 }
 $('#screen').addEventListener('pointerdown', e => { if (e.button === 0) press(e); });

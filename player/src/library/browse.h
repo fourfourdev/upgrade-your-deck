@@ -26,6 +26,7 @@ public:
     bool open(double now) const { return now < until_; }
     const std::vector<uint32_t>* list() const { return in_list() ? &view_ : nullptr; }      // so, wie sie gerade zu sehen ist
     int seq() const { return seq_; }
+    int top() const { return top_; }
     std::string json(const std::set<uint32_t>& loaded) const;
     std::string rows_json(int from, int n, const std::set<uint32_t>& loaded) const;         // beim Wischen: andere Zeilen derselben Liste
     void say(const std::string& text, const char* kind, double now, double secs);

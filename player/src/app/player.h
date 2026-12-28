@@ -118,6 +118,7 @@ private:
     std::vector<uint32_t> unchecked_;           // Dateien, nach denen noch niemand gesehen hat (unter mx)
     std::vector<uint32_t> shown_;               // stehen gerade auf den Screens und kommen zuerst dran (unter mx)
     std::set<uint32_t> on_decks();
+    void look_first(int from);                  // mx gehalten
     std::map<std::string, std::string> alerts_;
     DeckView view_[DECKS];
     Loading loading_[DECKS];

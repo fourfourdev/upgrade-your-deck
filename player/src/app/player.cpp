@@ -627,18 +627,25 @@ std::string Player::mini_json(uint32_t id)      // kleine Übersicht für eine L
 }
 
 std::set<uint32_t> Player::on_decks() { std::set<uint32_t> on; for (auto& d : deck) if (d->id) on.insert(d->id); return on; }
+void Player::look_first(int from)               // was zu sehen ist, wird zuerst auf fehlende Dateien geprüft
+{
+    auto* v = browse_.list();
+    if (!v || unchecked_.empty()) return;
+    for (int i = std::min((int)v->size(), from + 24) - 1; i >= std::max(0, from); i--) shown_.push_back((*v)[i]);
+    if (shown_.size() > 200) shown_.erase(shown_.begin(), shown_.end() - 200);
+}
 std::string Player::browse_json()
 {
     const auto on = on_decks();
     std::lock_guard<std::mutex> l(mx);
+    look_first(browse_.top());
     return browse_.json(on);
 }
 std::string Player::rows_json(int from)
 {
     const auto on = on_decks();
     std::lock_guard<std::mutex> l(mx);
-    if (auto* v = browse_.list(); v && !unchecked_.empty()) for (int i = std::min((int)v->size(), from + 24) - 1; i >= std::max(0, from); i--) shown_.push_back((*v)[i]);
-    if (shown_.size() > 200) shown_.erase(shown_.begin(), shown_.end() - 200);
+    look_first(from);
     return browse_.rows_json(from, 48, on);
 }
 Bytes Player::cover(uint32_t id)

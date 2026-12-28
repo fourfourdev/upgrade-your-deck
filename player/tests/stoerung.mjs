@@ -12,7 +12,7 @@ let bad = 0; const check = (ok, t, x = '') => { console.log(`  ${ok ? 'ok    ' :
 const until = async (f, ms = 6000) => { const t0 = Date.now(); for (;;) { let v; try { v = await f(); } catch { v = null; } if (v) return v; if (Date.now() - t0 > ms) return v; await wait(30); } };
 
 class Rig {      // ein Player mit eigenem Ordner, eigenem Port und auf Wunsch Chrome
-  constructor(name, port) { this.port = port; this.U = `http://127.0.0.1:${port}`; this.dir = join(TMP, name); rmSync(this.dir, { recursive: true, force: true }); mkdirSync(join(this.dir, 'daten'), { recursive: true }); this.stick = join(this.dir, 'stick'); }
+  constructor(name, port) { this.port = port += +process.env.PORT_PLUS || 0; this.U = `http://127.0.0.1:${port}`; this.dir = join(TMP, name); rmSync(this.dir, { recursive: true, force: true }); mkdirSync(join(this.dir, 'daten'), { recursive: true }); this.stick = join(this.dir, 'stick'); }
   plug(src) { symlinkSync(resolve(src), this.stick, 'junction'); }
   pull() { rmSync(this.stick, { recursive: false, force: true }); }
   async start(...extra) {
