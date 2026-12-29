@@ -76,7 +76,7 @@ const TEILE = {
       const p = await r.page(1), sicht = "[...document.querySelectorAll('.row')].map(e => e.querySelector('.t b')?.textContent)", box = "(e => { const r = e.getBoundingClientRect(); return [r.x + 90, r.y + r.height / 2]; })";
       const tapAt = async (pg, xy) => { await pg.press(...xy); await wait(50); await pg.release(...xy); await wait(350); };
       let falsch = [], bewegt = 0;
-      for (const n of [7, 0, 3, 6, 1, 7]) {      // auch die Zeilen am Rand, dort rutschte die Liste
+      for (const n of [6, 0, 3, 5, 1, 6]) {      // auch die Zeilen am Rand, dort rutschte die Liste
         await r.midi('900c7f', '900c00'); await r.list(); await wait(500); await r.midi(...Array(30).fill('b6407f'), ...Array(12).fill('b64001')); await wait(400);
         await until(() => p.js(`document.querySelectorAll('.row .t b').length > ${n}`)); await wait(200); const vor = await p.js(sicht), xy = await p.js(`${box}(document.querySelectorAll('.row')[${n}])`), will = vor[n];
         await tapAt(p, xy); const nach = await p.js(sicht); if (nach.length && nach.join() !== vor.join()) bewegt++; await tapAt(p, xy);
