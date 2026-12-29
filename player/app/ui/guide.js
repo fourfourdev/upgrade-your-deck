@@ -132,7 +132,7 @@ $('#scene').addEventListener('pointermove', e => { const n = cur === 'assign' &&
 
 // ---- start ----
 host?.addEventListener('message', e => { data = { ...data, ...e.data }; sc?.kind(data.name); if (data.version) $('#version').textContent = data.version.replace('-', ' '); if (data.show) show(data.show); });
-if (!host) $('#version').textContent = '0.3.0 beta';
+if (!host) $('#version').textContent = '0.4.0 beta';
 if (q.has('demo')) { const box = document.createElement('div'); box.id = 'demo'; for (const id in S) { const b = document.createElement('button'); b.dataset.id = id; b.textContent = id; b.onclick = () => show(id); box.append(b); } document.body.append(box); if (q.get('demo') === '0') box.remove(); }
 window.uyd = { show, S }; send('ready');      // the words are there at once, the scene follows
 makeScene($('#scene'), data.name).then(x => { sc = window.uyd.scene = x; sc.jogs.paint = jog; document.fonts.ready.then(() => sc.jogs.again()); sc.kind(data.name); if (dark) sc.mood(true, 1); if (cur) stage(cur, true); document.body.classList.add('on'); }, e => console.error('3D is not available', e));

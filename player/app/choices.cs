@@ -32,6 +32,8 @@ public class Choices {
   public void Save(List<Dictionary<string, object>> l) { Write(file, new Dictionary<string, object> { { "screens", l }, { "with", with } }); Look(ids, l.Count); }
   // it is fine as it is, do not ask again for these screens
   public void Stay() { var k = Read(known); k[with] = List(Value(Read(file), "screens")); Write(known, k); }
+  // the choice that counts now: role, id, main and turn of each screen
+  public List<Dictionary<string, object>> Now { get { return use ?? new List<Dictionary<string, object>>(); } }
   public string[] Pair() { var p = new[] { "", "" }; foreach (var s in use ?? new List<Dictionary<string, object>>()) if (Role(s) == 1 || Role(s) == 2) p[Role(s) - 1] = Text(s, "id"); return p; }
   void Write(string f, object o) { Directory.CreateDirectory(Path.GetDirectoryName(f)); File.WriteAllText(f, json.Serialize(o), Encoding.ASCII); }
 }
