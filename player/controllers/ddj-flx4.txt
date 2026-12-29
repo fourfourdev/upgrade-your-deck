@@ -1,0 +1,65 @@
+# DDJ-FLX4 — draft based on MIDI captured from a physical controller.
+# Input mapping only; no LED outputs have been verified. See PR description.
+# Windows audio needs four independent outputs; the stock player requires an
+# ASIO driver. The captured DDJ-FLX4 uses a Windows audio endpoint (WASAPI),
+# so this file alone does not provide audio support.
+[device]
+name = DDJ-FLX4
+midi = DDJ-FLX4
+audio = DDJ-FLX4
+outputs = 1 2 3 4
+# Approximate average from four measured one-turn movements: 998, 913, 819, 791.
+jog-steps = 880
+
+[controls]
+# Fourteen-bit faders and knobs, coarse followed by fine (+20 hex).
+B0-B1 00+20 tempo 1-2
+B0-B1 04+20 trim 1-2
+B0-B1 07+20 high 1-2
+B0-B1 0B+20 mid 1-2
+B0-B1 0F+20 low 1-2
+B0-B1 13+20 fader 1-2
+B6 17-18+20 color 1-2
+B6 1F+20 crossfader
+B6 08+20 master-level
+B6 0C+20 headphones-mix
+B6 0D+20 headphones-level
+B4 02+20 fx-level
+
+# Transport, cue monitoring and jog wheels. Edge and touch-send rotation use
+# different CC numbers, but the same signed relative encoding.
+90-91 0B play 1-2
+90-91 0C cue 1-2
+90-91 54 headphones 1-2
+90-91 58 sync 1-2
+90-91 3F shift
+90-91 36 jog-touch 1-2
+B0-B1 21-22 jog-turn 1-2 back-3F
+90-91 10 loop-in 1-2
+# Left capture was 4 BEAT/EXIT; right capture was ordinary LOOP OUT.
+# Opposite-side counterparts are pending a repeat capture.
+90 4D loop-toggle 1 4
+91 11 loop-out 2
+
+# Browse/load, signed relative encoder (01/7F).
+B6 40 browse-turn back-7F
+96 41 browse-press
+96 46-47 load 1-2
+
+# HOT CUE and BEAT JUMP banks only. 97/99 10-17 are PAD FX, not cues.
+# The jump lengths are proposed assignments, not a measured beatgrid result.
+97,99 00-07 hot-cue 1-2 1-8
+97,99 20-27 beat-jump 1-2 -1,1,-2,2,-4,4,-8,8
+
+# Beat FX controls supported by the generic player.
+95 47 fx-toggle
+94 63 fx-next 1
+94 4A fx-beat -1
+94 4B fx-beat 1
+# FX CH SELECT sends independent per-channel on/off states, including BOTH.
+# A single fx-target binding cannot represent BOTH correctly; leave unbound.
+# Other unbound inputs: master CUE, PAD FX, sampler, SMART buttons, SHIFT+PLAY
+# and mode selectors. Only physically recorded input destinations are mapped.
+
+[lamps]
+# Reserved until actual MIDI output/LED testing is available.
