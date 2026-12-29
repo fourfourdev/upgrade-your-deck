@@ -60,7 +60,7 @@ function rowHtml(m, x, no, R) {
   if (m.kind === 'dirs') return ['row dir' + (no === m.abs ? ' sel' : ''), `<div class="ic">${icon(x.icon)}</div><b>${esc(x.name)}</b><div class="b num">${typeof x.sub === 'number' ? x.sub.toLocaleString('en') : esc(x.sub)}</div>`];
   const sel = no === m.abs, tap = no === libTap, ld = tap ? `<div class="ld">${acts.map(d => `<button type="button" data-ld="${d}" data-id="${x.id}">Load ${d + 1}</button>`).join('')}</div>` : '', key = `<div class="k num${fits(x.key, keyOf(R)) ? ' fit' : ''}">${esc(x.key)}</div>`, bpm = `<div class="b num">${x.bpm ? x.bpm.toFixed(1) : ''}</div>`, bad = x.bad ? `<span class="bad">${esc(x.bad)}</span>` : '';
   const extra = bad || (m.sort === 'time' ? `<div class="x num">${x.dur ? mmss(x.dur) : ''}</div>` : m.sort === 'date' ? `<div class="x num">${esc(x.date)}</div>` : '<canvas></canvas>');
-  return ['row' + (sel ? ' sel' : '') + (x.played ? ' pl' : '') + (x.bad ? ' np' : ''), `<div class="nocov"></div><div class="t"><b>${onDecks(x)}${x.played ? `<span class="tk" title="Played">${TICK}</span>` : ''}${esc(x.title)}</b><i>${esc(x.artist)}${LIBV === 'b' ? bad : ''}</i></div>` + (ld || (LIBV === 'b' ? `${bpm}${key}<div class="x num">${x.dur ? mmss(x.dur) : ''}</div><div class="x num d">${esc(x.date)}</div>` : extra + bpm + key))];
+  return ['row' + (sel ? ' sel' : '') + (x.played ? ' pl' : '') + (x.bad ? ' np' : ''), `<div class="nocov"></div><div class="t"><b>${onDecks(x)}${x.played ? `<span class="tk" title="Played">${TICK}</span>` : ''}${esc(x.title)}</b><i>${esc(x.artist)}${LIBV === 'b' && bad ? (x.artist ? ' &nbsp;' : '') + bad : ''}</i></div>` + (ld || (LIBV === 'b' ? `${bpm}${key}<div class="x num">${x.dur ? mmss(x.dur) : ''}</div><div class="x num d">${esc(x.date)}</div>` : extra + bpm + key))];
 }
 function drawRows(m, N, R) {
   const a = Math.floor(libTop), e = Math.min(m.count, Math.ceil(libTop + N)), have = new Map([...LANE.children].map(r => [+r.dataset.no, r])), calm = still(); let at = LANE.firstChild;
@@ -149,7 +149,7 @@ function libPress(e) {      // wahr: gehört zur Library
 }
 function libUp(e) {      // gemessen wird mit den Zeiten der Ereignisse: stockt der Rechner kurz, läuft die Liste trotzdem richtig aus
   const g = G; G = null; if (!g || !lib) return; if (g.sb) return settle();
-  if (g.moved) { const a = g.tr[0], b = g.tr[g.tr.length - 1], dt = (b[0] - a[0]) / 1000; return glide(dt > .01 && (!e || e.timeStamp - b[0] < 80) ? clamp(-600, 600, (a[1] - b[1]) / kOf() / ROW / dt * 1.15) : 0); }
+  if (g.moved) { const a = g.tr[0], b = g.tr[g.tr.length - 1], dt = (b[0] - a[0]) / 1000; return glide(dt > .01 && (!e || e.timeStamp - b[0] < 120) ? clamp(-600, 600, (a[1] - b[1]) / kOf() / ROW / dt * 1.15) : 0); }
   if (g.stop) return settle();      // der Finger hat nur die laufende Liste angehalten
   if (g.no < 0) return; const m = SRC.library(); if (m.bar) return send({ kind: 'bar' });
   if (m.kind === 'dirs') return SRC.open(g.no); if (!g.id) return;
