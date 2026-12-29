@@ -38,7 +38,7 @@ The programs are not signed yet, so Windows may warn you on the first start. [Th
 "All tracks" at the top of the library shows everything on the stick. The search looks through title and artist of the whole stick, wherever you are. Case, accents and umlauts do not matter, and parts of words are enough: `jorg mu` finds Jörg Müller.
 
 - **Touch screen:** tap the search field, a keyboard appears. Swipe through the list or drag the bar on the right. Tapping a track selects it and shows the load buttons.
-- **Laptop:** just start typing while the library is open. `/` or Ctrl+F opens library and search. Arrow keys and Page Up/Down move, Enter shows the load buttons, then 1 to 4 loads to that deck. Esc goes one step back.
+- **Laptop:** just start typing while the library is open. `/` or Ctrl+F opens library and search. Arrow keys and Page Up/Down move, Enter shows the load buttons, then 1 to 4 loads to that deck. Esc goes one step back: search, list, overview, then the library is closed.
 - **Controller:** turn BROWSE quickly to get through long lists, SHIFT + BROWSE jumps to the next letter, tempo or key. SHIFT + VIEW opens Fits and the sort order: turn to choose, press to confirm.
 
 Tap a column heading to sort by title, artist, BPM, key, time or the date you added the track in rekordbox, tap again to turn the order around. `#` is the order of the playlist, or the best match while searching. Playlists start in their own order. **Fits** only shows tracks that go with the running deck: same or neighbouring key on the Camelot wheel, or its major/minor partner, and a tempo at most 6 % away. Half and double tempo do not count.

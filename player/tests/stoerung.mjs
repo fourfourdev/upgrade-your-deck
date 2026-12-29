@@ -120,7 +120,7 @@ const TEILE = {
     const o = new Rig('layout', 18804); o.plug(A); await o.start();
     try {
       await o.chrome(1280, 720); const p = await o.page('both', 1280, 720); await o.post('/ui', { open: 'true' }); await wait(400); const all = await p.js("[...document.querySelectorAll('.sr')].find(r => /Layout/.test(r.textContent)).querySelectorAll('button').length"), falsch = [];
-      for (let i = 0; i < all; i++) { const k = `[...[...document.querySelectorAll('.sr')].find(r => /Layout/.test(r.textContent)).querySelectorAll('button')]`, n = await p.js(k + `[${i}].textContent`); await p.click(`(() => ${k}[${i}])()`); await wait(350); const nun = await p.js(k + ".filter(b => b.classList.contains('cur')).map(b => b.textContent).join()"); if (nun !== n) falsch.push(`${n} -> ${nun}`); }
+      for (let i = 0; i < all; i++) { const k = `[...[...document.querySelectorAll('.sr')].find(r => /Layout/.test(r.textContent)).querySelectorAll('button')]`, n = await p.js(k + `[${i}].textContent`); await p.click(`(() => ${k}[${i}])()`); let nun; await until(async () => (nun = await p.js(k + ".filter(b => b.classList.contains('cur')).map(b => b.textContent).join()")) === n, 3000); if (nun !== n) falsch.push(`${n} -> ${nun}`); }
       check(!falsch.length, 'Layout springt nicht auf etwas anderes', falsch.join(', ') || `${all} Möglichkeiten`);
       await o.post('/ui', { open: 'false', view: 'duo' }); await o.midi('96687f'); await wait(300); check(await p.js('view') === 'quad', 'SHIFT+VIEW wechselt sichtbar'); await o.midi('96687f'); await wait(300); check(await p.js('view') === 'duo', 'und zurück');
     } finally { await o.stop(); }
