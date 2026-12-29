@@ -41,7 +41,7 @@ The programs are not signed yet, so Windows may warn you on the first start. [Th
 - **Laptop:** just start typing while the library is open. `/` or Ctrl+F opens library and search. Arrow keys and Page Up/Down move, Enter shows the load buttons, then 1 to 4 loads to that deck. Esc goes one step back.
 - **Controller:** turn BROWSE quickly to get through long lists, SHIFT + BROWSE jumps to the next letter, tempo or key. SHIFT + VIEW opens Fits and the sort order: turn to choose, press to confirm.
 
-You can sort by title, artist, BPM, key, time and the date you added the track in rekordbox. Playlists start in their own order. **Fits** only shows tracks that go with the running deck: same or neighbouring key on the Camelot wheel, or its major/minor partner, and a tempo at most 6 % away. Half and double tempo do not count.
+Tap a column heading to sort by title, artist, BPM, key, time or the date you added the track in rekordbox, tap again to turn the order around. `#` is the order of the playlist, or the best match while searching. Playlists start in their own order. **Fits** only shows tracks that go with the running deck: same or neighbouring key on the Camelot wheel, or its major/minor partner, and a tempo at most 6 % away. Half and double tempo do not count.
 
 Tracks that ran for a minute turn grey with a tick, until the player has had a break of six hours. Tracks that cannot be played are marked with the reason.
 

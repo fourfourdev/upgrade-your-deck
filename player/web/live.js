@@ -21,8 +21,6 @@ function ownCues(v, hot) {
   hot.forEach((h, i) => { if (!h) return; const n = String.fromCharCode(65 + i), o = raw.cues.find(c => c.n === n && Math.abs(c.s - h[0]) < .002); cues.push(o || { n, s: h[0], e: h[1] > h[0] ? h[1] : 0, c: `rgb(${PAD[i]})` }); });
   return { ...raw, raw, cues: cues.sort((a, b) => a.s - b.s) };
 }
-const MINI = new Map();
-const miniOf = id => again => { if (!id) return null; if (!MINI.has(id)) { MINI.set(id, null); fetch('/mini/' + id + ver()).then(r => r.json()).then(j => { MINI.set(id, bytes(j.w)); again(); }).catch(() => MINI.delete(id)); if (MINI.size > 400) MINI.delete(MINI.keys().next().value); } else if (!MINI.get(id)) setTimeout(() => MINI.get(id) && again(), 250); return MINI.get(id); };
 
 // Positions-Nachführung. Der Player meldet die Position rund 60 Mal pro Sekunde. Die Anzeige läuft LAG Sekunden hinterher:
 // so liegt fast immer schon der nächste Messwert vor, und beim Anhalten oder bei CUE muss nichts geschätzt und wieder zurückgenommen werden.
@@ -107,7 +105,7 @@ function advance(now) {
 }
 // Library: der Player schickt 12 Zeilen rund um die Markierung
 const IC = { USB1: 'usb', Settings: 'gear' };
-const rowOf = r => ({ id: r.id, title: r.title, artist: r.artist, bpm: r.bpm || 0, key: cam(r.key), dur: r.dur || 0, date: r.date || '', played: !!r.played, bad: r.bad || '', g: r.g || '', cover: r.id ? `/cover/${r.id}${ver()}` : '', mini: miniOf(r.id) });
+const rowOf = r => ({ id: r.id, title: r.title, artist: r.artist, bpm: r.bpm || 0, key: cam(r.key), dur: r.dur || 0, date: r.date || '', played: !!r.played, bad: r.bad || '', g: r.g || '', cover: r.id ? `/cover/${r.id}${ver()}` : '' });
 let libSeen = null;
 SRC = {
   partner: () => ((ST && ST.layer || [1, 2])[1 - SIDE]) - 1,

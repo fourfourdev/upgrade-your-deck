@@ -296,7 +296,6 @@ int main()
         if (p == "/browse") r.body = pl.browse_json();
         else if (p.rfind("/rows/", 0) == 0) r.body = pl.rows_json((int)std::min(id, 10000000u));
         else if (p.rfind("/track/", 0) == 0) r.body = pl.track_json(id);
-        else if (p.rfind("/mini/", 0) == 0) r.body = pl.mini_json(id);
         else if (p.rfind("/cover/", 0) == 0) { Bytes b = pl.cover(id); r.type = "image/jpeg"; r.body.assign(b.begin(), b.end()); }
         else if (p == "/fx") r.body = "{\"name\":" + jstr(pl.fx.name()) + ",\"value\":" + jstr(pl.fx.value()) + ",\"on\":" + (pl.fx.is_on() ? "true" : "false") + ",\"target\":" + std::to_string(pl.mix.fx_target) + ",\"bpm\":" + std::to_string(pl.fx_bpm(now_s())) + "}";
         else if (p == "/status") {

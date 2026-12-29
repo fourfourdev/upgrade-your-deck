@@ -78,7 +78,6 @@ public:
     // ---- Anzeige ----
     std::string state_json(double now);
     std::string track_json(uint32_t id);
-    std::string mini_json(uint32_t id);
     std::string browse_json();
     std::string rows_json(int from);
     void check_files(double secs);                          // sucht fehlende Dateien, höchstens so lange. Faden des Sticks, macht Pause, solange ein Track lädt

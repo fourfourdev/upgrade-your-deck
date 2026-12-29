@@ -597,35 +597,6 @@ std::string Player::track_json(uint32_t id)
            "\",\"pwv7\":\"" + b64(a.pwv7) + "\",\"pwv6\":\"" + b64(a.pwv6) + "\",\"beats\":[" + n + "],\"bpm100\":[" + b + "],\"beat_ms\":[" + m + "],\"cues\":[" + c + "],\"cover\":" + (t.art.empty() ? "false" : "true") + "}";
 }
 
-std::string Player::mini_json(uint32_t id)      // kleine Übersicht für eine Listenzeile: 220 Spalten aus der Detail-Waveform
-{
-    TrackInfo t;
-    std::shared_ptr<const Anlz> have;
-    if (!find(id, t, &have)) return "";
-    Bytes w = have ? have->pwv7 : read(t).pwv7, o;
-    const int N = 220;
-    size_t n = w.size() / 3;
-    if (n) {
-        std::vector<float> v(N * 3), tops, c;
-        for (int i = 0; i < N; i++) {
-            size_t a = n * i / N, e = std::max(a + 1, n * (i + 1) / N);
-            for (int k = 0; k < 3; k++) {
-                float s = 0;
-                c.clear();
-                for (size_t q = a; q < e; q++) { s += w[q * 3 + k]; c.push_back(w[q * 3 + k]); }
-                size_t at = (size_t)(0.92 * (c.size() - 1) + 0.5);
-                std::nth_element(c.begin(), c.begin() + at, c.end());
-                v[i * 3 + k] = 0.55f * s / c.size() + 0.45f * c[at];
-            }
-            tops.push_back(std::max(v[i * 3], v[i * 3 + 1]));
-        }
-        std::sort(tops.begin(), tops.end());
-        float g = 250 / std::max(1.f, tops[(size_t)(0.99 * (N - 1))]);
-        for (float x : v) o.push_back((uint8_t)clampv(x * g, 0.f, 255.f));
-    }
-    return "{\"w\":\"" + b64(o) + "\"}";
-}
-
 std::set<uint32_t> Player::on_decks() { std::set<uint32_t> on; for (auto& d : deck) if (d->id) on.insert(d->id); return on; }
 void Player::look_first(int from)               // was zu sehen ist, wird zuerst auf fehlende Dateien geprüft
 {
