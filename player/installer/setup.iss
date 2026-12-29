@@ -1,4 +1,4 @@
-; Installer for Windows. Built by build-installer.ps1, which passes Version (0.3.0-beta), Number (0.3.0) and Stage (the folder with the files).
+; Installer for Windows. Built by build-installer.ps1, which passes Version (0.4.0-beta), Number (0.4.0) and Stage (the folder with the files).
 ; Installs for the current user only: no administrator rights, no drivers, no changes to Windows settings.
 #define Name "Upgrade Your Deck"
 #define Exe "Upgrade Your Deck.exe"
