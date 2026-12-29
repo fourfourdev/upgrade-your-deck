@@ -17,7 +17,7 @@ else()
 endif()
 
 add_library(kern STATIC
-  src/library/library.cpp src/library/hotcue_file.cpp src/library/browse.cpp
+  src/library/library.cpp src/library/hotcue_file.cpp src/library/browse.cpp src/library/search.cpp src/library/played.cpp
   src/decode/decode.cpp
   src/core/deck.cpp src/core/stretch.cpp src/core/mixer.cpp src/core/strip.c src/core/beatfx.c src/core/reverb.c src/core/dsp.c
   src/ddj/jogscreen.cpp src/ddj/joginfo.cpp src/ddj/handshake.cpp src/ddj/leds.cpp src/ddj/fxscreen.cpp

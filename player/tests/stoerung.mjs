@@ -1,6 +1,6 @@
 // Prüft Störungen im laufenden Betrieb ohne DDJ: Controller und Stick ab und an, kaputte Daten, fremde Anfragen, Klicks während eines Umbaus.
 // Aufruf: node stoerung.mjs STICK_A STICK_B ARBEITSORDNER [TEIL ...], Sticks aus make_stick.py   Teile: controller library klicks restzeit backspin stick hotcues kaputt server
-// Die beiden Sticks dürfen dieselben Track-Nummern und Pfade haben. Sie werden nur gelesen, geschrieben wird höchstens auf Kopien. STICK_K = Stick mit kaputten Zeichen. Mit WEB und PLAYER prüft man einen anderen Stand. PORT_SHIFT verschiebt die Ports, damit zwei Prüfungen nebeneinander laufen.
+// Die beiden Sticks dürfen dieselben Track-Nummern und Pfade haben. Sie werden nur gelesen, geschrieben wird höchstens auf Kopien. STICK_K = Stick mit kaputten Zeichen. Mit WEB und PLAYER prüft man einen anderen Stand. PORT_PLUS verschiebt die Ports, damit zwei Prüfungen nebeneinander laufen.
 import { spawn } from 'node:child_process';
 import { mkdirSync, writeFileSync, truncateSync, readdirSync, rmSync, symlinkSync, existsSync, readFileSync, cpSync } from 'node:fs';
 import { connect } from 'node:net';
@@ -12,7 +12,7 @@ let bad = 0; const check = (ok, t, x = '') => { console.log(`  ${ok ? 'ok    ' :
 const until = async (f, ms = 6000) => { const t0 = Date.now(); for (;;) { let v; try { v = await f(); } catch { v = null; } if (v) return v; if (Date.now() - t0 > ms) return v; await wait(30); } };
 
 class Rig {      // ein Player mit eigenem Ordner, eigenem Port und auf Wunsch Chrome
-  constructor(name, port) { this.port = port += +process.env.PORT_SHIFT || 0; this.U = `http://127.0.0.1:${port}`; this.dir = join(TMP, name); rmSync(this.dir, { recursive: true, force: true }); mkdirSync(join(this.dir, 'daten'), { recursive: true }); this.stick = join(this.dir, 'stick'); }
+  constructor(name, port) { this.port = port += +process.env.PORT_PLUS || 0; this.U = `http://127.0.0.1:${port}`; this.dir = join(TMP, name); rmSync(this.dir, { recursive: true, force: true }); mkdirSync(join(this.dir, 'daten'), { recursive: true }); this.stick = join(this.dir, 'stick'); }
   plug(src) { symlinkSync(resolve(src), this.stick, 'junction'); }
   pull() { rmSync(this.stick, { recursive: false, force: true }); }
   async start(...extra) {
@@ -34,7 +34,7 @@ class Rig {      // ein Player mit eigenem Ordner, eigenem Port und auf Wunsch C
     const t = await (await fetch(`http://127.0.0.1:${this.cdp}/json/new?${encodeURIComponent(this.U + '/?deck=' + q)}`, { method: 'PUT' })).json(), ws = new WebSocket(t.webSocketDebuggerUrl); await new Promise(r => ws.onopen = r);
     let n = 0; const P = new Map(), errors = []; ws.onmessage = e => { const m = JSON.parse(e.data); if (m.id) { P.get(m.id)?.(m); P.delete(m.id); } else if (m.method === 'Runtime.exceptionThrown') errors.push(m.params.exceptionDetails.exception?.description || m.params.exceptionDetails.text); };
     const send = (method, params = {}) => new Promise(r => { P.set(++n, r); ws.send(JSON.stringify({ id: n, method, params })); });
-    await send('Runtime.enable'); await send('Page.enable'); await send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: false }); await send('Page.bringToFront'); await wait(700);
+    await send('Runtime.enable'); await send('Page.enable'); await send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: false }); await send('Page.bringToFront'); await until(async () => (await send('Runtime.evaluate', { expression: "document.readyState === 'complete' && typeof build === 'function' && !!document.querySelector('#screen').children.length", returnByValue: true })).result?.result?.value, 15000); await wait(300);
     const js = async x => (await send('Runtime.evaluate', { expression: x, returnByValue: true, awaitPromise: true })).result?.result?.value, dir = this.dir;
     const mouse = (type, x, y) => send('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons: type === 'mousePressed' ? 1 : 0, clickCount: 1 });
     const at = sel => js(`(e => { if (!e) return null; const r = e.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })(${sel.startsWith('(') ? sel : `document.querySelector(${JSON.stringify(sel)})`})`);
@@ -76,7 +76,7 @@ const TEILE = {
       const p = await r.page(1), sicht = "[...document.querySelectorAll('.row')].map(e => e.querySelector('.t b')?.textContent)", box = "(e => { const r = e.getBoundingClientRect(); return [r.x + 90, r.y + r.height / 2]; })";
       const tapAt = async (pg, xy) => { await pg.press(...xy); await wait(50); await pg.release(...xy); await wait(350); };
       let falsch = [], bewegt = 0;
-      for (const n of [7, 0, 3, 6, 1, 7]) {      // auch die Zeilen am Rand, dort rutschte die Liste
+      for (const n of [6, 0, 3, 5, 1, 6]) {      // auch die Zeilen am Rand, dort rutschte die Liste
         await r.midi('900c7f', '900c00'); await r.list(); await wait(500); await r.midi(...Array(30).fill('b6407f'), ...Array(12).fill('b64001')); await wait(400);
         await until(() => p.js(`document.querySelectorAll('.row .t b').length > ${n}`)); await wait(200); const vor = await p.js(sicht), xy = await p.js(`${box}(document.querySelectorAll('.row')[${n}])`), will = vor[n];
         await tapAt(p, xy); const nach = await p.js(sicht); if (nach.length && nach.join() !== vor.join()) bewegt++; await tapAt(p, xy);

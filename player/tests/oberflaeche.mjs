@@ -92,6 +92,7 @@ try {
   check(weg2 && s.decks[0].track === id && s.decks[0].hot[4] && 'E' + s.decks[0].hot[4][0].toFixed(2) === wo && hat(await pads()) === wo, 'nach dem Neuladen ist er noch da', await pads());
   await midi('98047f', '980400'); await wait(300); check(!(await state()).decks[0].hot[4] && !hat(await pads()), 'SHIFT + Pad löscht ihn');
   await midi('96467f'); await wait(100); check(!(await state()).loading[0], 'LOAD ohne offene Library tut nichts Falsches');
+  if ((await state()).browse.open) await post('/lib', { kind: 'view' });      // mit offener Liste gehört SHIFT+VIEW zum Sortieren
   await midi('96687f'); await wait(500); s = await state(); check(s.ui.view === 'dual', 'SHIFT+VIEW: zwei Decks je Monitor'); await a.shot('6-zwei.png'); await midi('96687f'); await wait(300);
   const c = await page(U + '/?deck=both'); await wait(1500); check(await c.js("view === 'duo' && document.querySelectorAll('.deck').length === 2 && document.documentElement.scrollWidth <= innerWidth") && (await state()).ui.view === 'solo', 'deck=both: beide Seiten auf einem Bildschirm'); await c.shot('8-beide.png'); check(!c.errors.length, 'deck=both ohne Skriptfehler', c.errors[0] || '');
   await midi('96657f'); const zeilen = await a.js("(SRC.openSet?.(true), 1)"); await wait(400); await a.shot('7-einstellungen.png'); check(await a.js("[...document.querySelectorAll('.sr')].every(r => r.getBoundingClientRect().bottom <= 600)") && await a.js("document.querySelectorAll('.sr').length") === 9, 'Einstellungen passen auf den Monitor');

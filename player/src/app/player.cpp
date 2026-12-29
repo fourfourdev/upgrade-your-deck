@@ -10,11 +10,13 @@ static const uint8_t HOT_RGB[8][3] = {{0xff, 0, 0x17}, {0, 0xc4, 0xff}, {0x33, 0
 
 static uint8_t pad_color(int p) { return cue_color(0, HOT_RGB[p][0], HOT_RGB[p][1], HOT_RGB[p][2]); }
 
-Player::Player(double rate, const std::string& dir) : mix((float)rate), settings(dir + "/settings.txt"), fx(mix), browse_(lib), hots_(dir + "/hotcues.txt"), run_id_((long)std::chrono::system_clock::now().time_since_epoch().count() & 0xFFFFFFF)
+Player::Player(double rate, const std::string& dir) : mix((float)rate), settings(dir + "/settings.txt"), fx(mix), browse_(lib), played_(dir + "/played.txt"), hots_(dir + "/hotcues.txt"), run_id_((long)std::chrono::system_clock::now().time_since_epoch().count() & 0xFFFFFFF)
 {
     for (auto& d : deck) d = std::make_unique<Deck>(rate);
     layer_[0] = 0; layer_[1] = 1;
-    browse_.on_load = [this](int d, uint32_t id) { if (d >= 1 && d <= DECKS && browse_.list() && !deck[d - 1]->playing) list_[d - 1] = browse_.list()->tracks; load(d - 1, id); };
+    browse_.on_load = [this](int d, uint32_t id) { if (d >= 1 && d <= DECKS && browse_.list() && !deck[d - 1]->playing) list_[d - 1] = *browse_.list(); load(d - 1, id); };
+    browse_.played = [this](const TrackInfo& t) { return played_.has(t); };
+    browse_.broken = [this](const TrackInfo& t) { auto i = broken_.find(t.id); return i == broken_.end() ? std::string() : i->second; };
     browse_.on_settings = [this] { settings.show(true, now_s()); };
     th_ = std::thread([this] { worker(); });
 }
@@ -25,21 +27,38 @@ Player::~Player()
     th_.join();
 }
 
+static std::string unplayable(const TrackInfo& t)          // erkennt man schon am Namen, siehe decode_open
+{
+    std::string e = t.path.substr(std::min(t.path.size(), t.path.rfind('.')));
+    for (auto& c : e) c = (char)tolower((unsigned char)c);
+    return e == ".m4a" || e == ".mp4" || e == ".aac" ? "AAC" : "";
+}
 bool Player::open_stick(const std::string& root, const std::string& id)
 {
+    // Lesen, Nummern vergeben und die Suche vorbereiten ohne Sperre: Ton, Bedienung und Screens laufen weiter
     Library neu;
-    const bool ok = !root.empty() && neu.open(root);        // ohne Sperre: Ton, Bedienung und Screens laufen weiter
+    const bool ok = !root.empty() && neu.open(root);
+    auto ix = std::make_shared<Index>();
+    std::map<uint32_t, std::string> bad;
+    std::vector<uint32_t> todo;
+    if (ok) {
+        const std::string mark = id + '\n' + std::to_string(neu.stamp()) + '\n';
+        neu.renumber([&](TrackInfo& t) {
+            t.stick = id;
+            auto [i, fresh] = ids_.try_emplace(mark + std::to_string(t.id), t.id);
+            if (fresh && !used_.insert(t.id).second) used_.insert(i->second = *used_.rbegin() + 1);
+            return i->second;
+        });
+        ix->build(neu);
+        for (auto& [n, t] : neu.tracks()) { std::string w = unplayable(t); if (w.empty()) todo.push_back(n); else bad[n] = w; }
+        std::reverse(todo.begin(), todo.end());                // geholt wird von hinten
+    }
     std::lock_guard<std::mutex> l(mx);
     if (!ok) { if (lib.tracks().empty()) note = "No rekordbox USB stick found"; return false; }
-    const std::string mark = id + '\n' + std::to_string(neu.stamp()) + '\n';
-    neu.renumber([&](TrackInfo& t) {
-        t.stick = id;
-        auto [i, fresh] = ids_.try_emplace(mark + std::to_string(t.id), t.id);
-        if (fresh && !used_.insert(t.id).second) used_.insert(i->second = *used_.rbegin() + 1);
-        return i->second;
-    });
     browse_.reset(); browse_.close();                       // zeigt sonst noch in die alte Bibliothek
     std::swap(lib, neu);
+    browse_.reset(ix);
+    broken_.swap(bad); unchecked_.swap(todo); shown_.clear();
     stick_ = id; note.clear(); alerts_.erase("stick");
     return true;
 }
@@ -49,11 +68,33 @@ void Player::close_stick(bool pulled)
     std::lock_guard<std::mutex> l(mx);
     browse_.reset(); browse_.close();
     std::swap(lib, alt);
+    broken_.clear(); unchecked_.clear(); shown_.clear();
     stick_.clear();
     note = "No rekordbox USB stick found";
     bool any = false;
     for (auto& v : view_) any |= v.id != 0;
     if (pulled) alerts_["stick"] = any ? "USB stick removed. The loaded tracks keep playing." : "USB stick removed.";
+}
+void Player::check_files(double secs)
+{
+    const double end = now_s() + secs;
+    while (now_s() < end) {
+        TrackInfo t;
+        {
+            std::lock_guard<std::mutex> l(mx);
+            for (auto& x : loading_) if (x.on && x.err.empty()) return;     // Laden geht vor
+            uint32_t id = 0;
+            while (!id && !shown_.empty()) { id = shown_.back(); shown_.pop_back(); }
+            if (!id) { if (unchecked_.empty()) return; id = unchecked_.back(); unchecked_.pop_back(); }
+            auto p = lib.track(id);
+            if (!p || broken_.count(id)) continue;
+            t = *p;
+        }
+        std::error_code e;
+        if (fs::exists(Library::file(t), e) || e || !fs::exists(upath(t.root + "/PIONEER/rekordbox/export.pdb"), e)) continue;      // fehlt der ganze Stick, fehlt nicht die Datei
+        std::lock_guard<std::mutex> l(mx);
+        if (lib.track(t.id)) { broken_[t.id] = "File missing"; browse_.touch(); }
+    }
 }
 bool Player::find(uint32_t id, TrackInfo& t, std::shared_ptr<const Anlz>* a, std::shared_ptr<const Bytes>* art)
 {
@@ -184,7 +225,11 @@ void Player::run_load(const Job& j)
     alert(where, "");
     std::string err;
     auto job = decode_open(Library::file(ti), ti.dur, err);
-    if (!job) return fail(j.d, "Not loaded: " + (tracks() ? err : "no USB stick"));
+    if (!job) {
+        const bool stick = tracks() != 0;
+        if (stick && (err == "file is missing" || err == "format not readable")) { std::lock_guard<std::mutex> l(mx); if (lib.track(ti.id)) broken_[ti.id] = err[1] == 'i' ? "File missing" : "Can't play"; browse_.touch(); }
+        return fail(j.d, "Not loaded: " + (stick ? err : "no USB stick"));
+    }
     auto audio = decode_audio(job);
     auto an = std::make_shared<Anlz>(read(ti));
     auto* t = new DeckTrack;
@@ -430,6 +475,20 @@ void Player::screen_tap(int no, uint32_t id, bool open)
     if (open && !id) browse_.key(Browse::PRESS, 0, now_s());        // Ordner und Playlists; Tracks lädt nur screen_load
 }
 void Player::screen_load(uint32_t id, int d) { settings.show(false, 0); std::lock_guard<std::mutex> l(mx); browse_.load(id, d, now_s()); }
+void Player::screen_find(const std::string& t) { settings.show(false, 0); std::lock_guard<std::mutex> l(mx); browse_.find(utf8(t.substr(0, 200)), now_s()); }
+void Player::screen_sort(const std::string& by) { settings.show(false, 0); std::lock_guard<std::mutex> l(mx); browse_.sort(sort_of(by), now_s()); }
+void Player::screen_fits(bool on) { settings.show(false, 0); std::lock_guard<std::mutex> l(mx); browse_.fits(on, now_s()); }
+void Player::screen_keep() { std::lock_guard<std::mutex> l(mx); browse_.keep(now_s()); }
+void Player::zoom_step(int n)
+{
+    { std::lock_guard<std::mutex> l(mx); if (browse_.open(now_s())) { browse_.key(Browse::JUMP, n, now_s()); return; } }
+    settings.zoom_step(-n);
+}
+void Player::toggle_view()
+{
+    { std::lock_guard<std::mutex> l(mx); if (browse_.open(now_s()) && browse_.list()) { browse_.key(Browse::BAR, 0, now_s()); return; } }
+    settings.toggle_view();
+}
 void Player::show_settings(bool on)
 {
     settings.show(on, now_s());
@@ -464,6 +523,16 @@ void Player::tick(double now)
     if (!live(m)) for (int d = 0; d < DECKS; d++) if (live(d)) { m = d; break; }
     if (!deck[m]->playing) for (int d = 0; d < DECKS; d++) if (deck[d]->playing) { m = d; break; }
     master_ = m;
+    FitRef ref;
+    if (deck[m]->playing && view_[m].id) {
+        ref.deck = m + 1;
+        ref.key = camelot(view_[m].info.key);
+        if (ref.key >= 0) ref.key = ((ref.key / 2 + deck[m]->key * 7) % 12 + 12) % 12 * 2 + ref.key % 2;      // KEY SYNC und Pads verschieben sie
+        ref.bpm = view_[m].info.bpm * deck[m]->tempo;
+    }
+    browse_.reference(ref, now);
+    for (int d = 0; d < DECKS; d++) if (live(d) && !deck[d]->scratching && deck[d]->id == view_[d].id && played_.run(view_[d].info, d, tick_ ? now - tick_ : 0)) browse_.touch();
+    tick_ = now;
     run_sync(now);
     if (view_[m].info.bpm > 0) mix.bpm = (float)(view_[m].info.bpm * deck[m]->tempo);
 }
@@ -528,41 +597,27 @@ std::string Player::track_json(uint32_t id)
            "\",\"pwv7\":\"" + b64(a.pwv7) + "\",\"pwv6\":\"" + b64(a.pwv6) + "\",\"beats\":[" + n + "],\"bpm100\":[" + b + "],\"beat_ms\":[" + m + "],\"cues\":[" + c + "],\"cover\":" + (t.art.empty() ? "false" : "true") + "}";
 }
 
-std::string Player::mini_json(uint32_t id)      // kleine Übersicht für eine Listenzeile: 220 Spalten aus der Detail-Waveform
+std::set<uint32_t> Player::on_decks() { std::set<uint32_t> on; for (auto& d : deck) if (d->id) on.insert(d->id); return on; }
+void Player::look_first(int from)               // was zu sehen ist, wird zuerst auf fehlende Dateien geprüft
 {
-    TrackInfo t;
-    std::shared_ptr<const Anlz> have;
-    if (!find(id, t, &have)) return "";
-    Bytes w = have ? have->pwv7 : read(t).pwv7, o;
-    const int N = 220;
-    size_t n = w.size() / 3;
-    if (n) {
-        std::vector<float> v(N * 3), tops, c;
-        for (int i = 0; i < N; i++) {
-            size_t a = n * i / N, e = std::max(a + 1, n * (i + 1) / N);
-            for (int k = 0; k < 3; k++) {
-                float s = 0;
-                c.clear();
-                for (size_t q = a; q < e; q++) { s += w[q * 3 + k]; c.push_back(w[q * 3 + k]); }
-                size_t at = (size_t)(0.92 * (c.size() - 1) + 0.5);
-                std::nth_element(c.begin(), c.begin() + at, c.end());
-                v[i * 3 + k] = 0.55f * s / c.size() + 0.45f * c[at];
-            }
-            tops.push_back(std::max(v[i * 3], v[i * 3 + 1]));
-        }
-        std::sort(tops.begin(), tops.end());
-        float g = 250 / std::max(1.f, tops[(size_t)(0.99 * (N - 1))]);
-        for (float x : v) o.push_back((uint8_t)clampv(x * g, 0.f, 255.f));
-    }
-    return "{\"w\":\"" + b64(o) + "\"}";
+    auto* v = browse_.list();
+    if (!v || unchecked_.empty()) return;
+    for (int i = std::min((int)v->size(), from + 24) - 1; i >= std::max(0, from); i--) shown_.push_back((*v)[i]);
+    if (shown_.size() > 200) shown_.erase(shown_.begin(), shown_.end() - 200);
 }
-
 std::string Player::browse_json()
 {
-    std::set<uint32_t> on;
-    for (auto& d : deck) if (d->id) on.insert(d->id);
+    const auto on = on_decks();
     std::lock_guard<std::mutex> l(mx);
+    look_first(browse_.top());
     return browse_.json(on);
+}
+std::string Player::rows_json(int from)
+{
+    const auto on = on_decks();
+    std::lock_guard<std::mutex> l(mx);
+    look_first(from);
+    return browse_.rows_json(from, 48, on);
 }
 Bytes Player::cover(uint32_t id)
 {

@@ -294,8 +294,8 @@ int main()
         uint32_t id = (uint32_t)strtoul(p.c_str() + std::min(p.size(), p.rfind('/') + 1), nullptr, 10);
         HttpReply r;
         if (p == "/browse") r.body = pl.browse_json();
+        else if (p.rfind("/rows/", 0) == 0) r.body = pl.rows_json((int)std::min(id, 10000000u));
         else if (p.rfind("/track/", 0) == 0) r.body = pl.track_json(id);
-        else if (p.rfind("/mini/", 0) == 0) r.body = pl.mini_json(id);
         else if (p.rfind("/cover/", 0) == 0) { Bytes b = pl.cover(id); r.type = "image/jpeg"; r.body.assign(b.begin(), b.end()); }
         else if (p == "/fx") r.body = "{\"name\":" + jstr(pl.fx.name()) + ",\"value\":" + jstr(pl.fx.value()) + ",\"on\":" + (pl.fx.is_on() ? "true" : "false") + ",\"target\":" + std::to_string(pl.mix.fx_target) + ",\"bpm\":" + std::to_string(pl.fx_bpm(now_s())) + "}";
         else if (p == "/status") {
@@ -319,6 +319,12 @@ int main()
             else if (k == "load" && id) pl.screen_load(id, clampv(v, 1, 4));
             else if (k == "back") pl.screen_key(Browse::BACK, 0);
             else if (k == "view") pl.screen_key(Browse::VIEW, 0);
+            else if (k == "bar") pl.screen_key(Browse::BAR, 0);
+            else if (k == "jump") pl.screen_key(Browse::JUMP, v);
+            else if (k == "find") pl.screen_find(url_text(json_field(b, "text")));
+            else if (k == "sort") pl.screen_sort(json_field(b, "by"));
+            else if (k == "fits") pl.screen_fits(json_field(b, "on") == "true");
+            else if (k == "keep") pl.screen_keep();
         } else if (p == "/ui") {
             std::string o = json_field(b, "open");
             if (!o.empty()) pl.show_settings(o == "true");
@@ -371,6 +377,7 @@ int main()
     // Ohne DDJ rechnet derselbe Faden immer, in Echtzeit und ohne Ausgabe.
     std::thread clock([&] {
         static float buf[256 * 4];
+        if (dry) SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_TIME_CRITICAL);     // Vorrang wie der Faden des Tontreibers, sonst messen Tests nur die übrige Last
         double t = now_s();
         const double per = 256 / g_rate;
         while (!g_quit) {
@@ -426,7 +433,7 @@ int main()
                     if (pl.open_stick(id.empty() ? "" : s, id)) { on = s; mark = m; miss = 0; say("USB stick " + s + " " + std::to_string(pl.tracks()) + " Tracks"); }
                 }
             } catch (const std::exception& e) { say(std::string("USB stick: ") + e.what()); }
-            for (int i = 0; i < pause && !g_quit; i += 50) Sleep(50);
+            for (int i = 0; i < pause && !g_quit; i += 50) { Sleep(50); try { pl.check_files(0.01); } catch (const std::exception&) {} }
         }
         stick_done = true;
     });

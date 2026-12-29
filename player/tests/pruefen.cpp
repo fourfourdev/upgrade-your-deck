@@ -1096,17 +1096,151 @@ static void test_link()
     check(d.open == 0 && d.sound == 0, "Beenden schließt alles genau einmal");
 }
 
+// Suche: Schreibweisen, Tonarten, schon gespielt. Braucht keinen Stick
+static void test_search()
+{
+    printf("Suche\n");
+    check(fold("Über die Straße") == "uber die strasse" && fold("Über die Straße", true) == "ueber die strasse", "Umlaute und ß");
+    check(fold("BJÖRK – Jóga (Señor's Mix)") == "bjork joga senors mix", "Akzente, Striche, Klammern, Apostroph");
+    check(fold("Łukasz Æther Øre Œuvre Čau İzmir") == "lukasz aether ore oeuvre cau izmir", "polnisch, dänisch, tschechisch, türkisch");
+    check(fold("u\xCC\x88" "ber e\xCC\x81lan") == "uber elan" && fold("u\xCC\x88" "ber", true) == "ueber", "Akzent als eigenes Zeichen (Mac)");
+    check(fold("ОЛЯ Ёлка Йод") == fold("оля елка иод"), "kyrillisch");
+    check(fold("\xC3") .size() < 4 && fold("").empty() && fold(" - ").empty(), "halbe Zeichen und nichts");
+    const struct { const char* k; const char* c; } K[] = {{"Am", "8A"}, {"C", "8B"}, {"F#m", "11A"}, {"Gbm", "11A"}, {"Db", "3B"}, {"Abm", "1A"}, {"B", "1B"}, {"E", "12B"}, {"8A", "8A"}, {"12B", "12B"}, {"1m", "8A"}, {"6d", "1B"}, {"Cmaj", "8B"}, {"Ebm", "2A"}};
+    bool ok = true;
+    for (auto& x : K) if (camelot_name(camelot(x.k)) != x.c) { ok = false; printf("    %s -> %s statt %s\n", x.k, camelot_name(camelot(x.k)).c_str(), x.c); }
+    for (const char* x : {"", "13A", "0A", "8", "8C", "H", "Unknown", "8AB"}) ok &= camelot(x) < 0;
+    check(ok, "Tonarten in jeder Schreibweise");
+    auto k = [](const char* a, const char* b) { return keys_fit(camelot(a), camelot(b)); };
+    check(k("8A", "8A") && k("8A", "9A") && k("8A", "7A") && k("8A", "8B") && k("12A", "1A") && k("1B", "12B") && !k("8A", "9B") && !k("8A", "10A") && !k("8A", ""), "passende Tonarten");
+
+    const std::string f = (fs::temp_directory_path() / ("played-" + std::to_string((long long)(now_s() * 1e6)) + ".txt")).u8string();
+    TrackInfo a, b;
+    a.stick = b.stick = "1234-ABCD"; a.path = "/Contents/Jörg.mp3"; b.path = "/Contents/b.mp3"; a.dur = 300; b.dur = 40;
+    {
+        Played p(f, 1e9);
+        for (int i = 0; i < 59 * 4; i++) p.run(a, 0, 0.25, 1e9);
+        check(!p.has(a), "59 Sekunden gelaufen: noch nicht gespielt");
+        for (int i = 0; i < 8; i++) p.run(a, 0, 0.25, 1e9);
+        for (int i = 0; i < 90; i++) p.run(b, 1, 0.25, 1e9 + 60);
+        check(p.has(a) && p.has(b), "nach einer Minute gespielt, kurze Tracks nach der Hälfte");
+    }
+    { Played p(f, 1e9 + 3600); check(p.has(a) && p.has(b), "nach einem Neustart noch da"); }
+    { Played p(f, 1e9 + 7 * 3600); check(!p.has(a) && !fs::exists(upath(f)), "am nächsten Abend wieder frisch"); }
+}
+// Suchen, Sortieren, "Fits" und Springen an einem Stick, mit Zeiten. Aufruf: pruefen library STICK (große Sticks: make_stick.py ... gross)
+static void test_library(const std::string& root)
+{
+    Library L;
+    auto ms = [](double t) { return (now_s() - t) * 1000; };
+    double t = now_s();
+    if (!L.open(root)) { check(false, "Stick lesen"); return; }
+    const double read = ms(t);
+    const int n = (int)L.tracks().size();
+    auto ix = std::make_shared<Index>();
+    t = now_s(); ix->build(L);
+    printf("%d Tracks: lesen %.1f ms, vorbereiten %.1f ms\n", n, read, ms(t));
+    auto worst = [&](auto f) { double w = 0; for (int i = 0; i < 20; i++) { const double a = now_s(); f(); w = std::max(w, ms(a)); } return w; };
+    double slow = 0;
+    for (const char* q : {"a", "e", "strasse", "jorg mu", "kuch", "über nacht", "808", "xyzxyz"}) {
+        size_t hits = 0;
+        const double w = worst([&] { hits = ix->find(ix->all(), q).size(); });
+        slow = std::max(slow, w);
+        size_t plain = 0;                                   // zum Vergleich: ganz einfach nachgezählt
+        for (auto& [id, x] : L.tracks()) {
+            bool in = false;
+            for (bool g : {false, true}) {
+                const std::string hay = " " + fold(x.title, g) + " " + fold(x.artist, g), need = fold(q);
+                bool all = true;
+                for (size_t p = 0; p <= need.size();) { size_t e = std::min(need.find(' ', p), need.size()); all &= hay.find(need.substr(p, e - p)) != std::string::npos; p = e + 1; }
+                in |= all;
+            }
+            plain += in;
+        }
+        printf("  \"%s\": %zu Treffer, höchstens %.2f ms\n", q, hits, w);
+        if (hits != plain) { check(false, "Trefferzahl stimmt nicht, erwartet", (double)plain); }
+    }
+    check(slow < 20, "Suchen, langsamster Fall", slow, "ms");
+    slow = 0;
+    for (int s = 1; s < SORTS; s++) for (bool down : {false, true}) {
+        std::vector<uint32_t> v;
+        slow = std::max(slow, worst([&] { v.clear(); for (auto& [id, x] : L.tracks()) v.push_back(id); ix->sort(v, (Sort)s, down); }));
+        bool ok = (int)v.size() == n, end = false;
+        for (size_t i = 0; i < v.size(); i++) {
+            auto val = [&](uint32_t id) { const TrackInfo& x = *L.track(id); return s == 1 ? fold(x.title) : s == 2 ? fold(x.artist) : s == 6 ? x.added : std::string(); };
+            auto nr = [&](uint32_t id) { const TrackInfo& x = *L.track(id); return s == 3 ? x.bpm : s == 4 ? camelot(x.key) + 1.0 : s == 5 ? x.dur : 0.0; };
+            const bool none = val(v[i]).empty() && nr(v[i]) <= 0;
+            if (none) end = true; else if (end) ok = false;            // ohne Angabe nur am Ende
+            if (i && !none) { const bool wrong = s <= 2 || s == 6 ? (down ? val(v[i - 1]) < val(v[i]) : val(v[i]) < val(v[i - 1])) : (down ? nr(v[i - 1]) < nr(v[i]) : nr(v[i]) < nr(v[i - 1])); ok &= !wrong; }
+        }
+        if (!ok) { printf("    Spalte %s, %s\n", sort_name((Sort)s), down ? "absteigend" : "aufsteigend"); check(false, "Reihenfolge"); }
+    }
+    check(slow < 20, "Sortieren, langsamster Fall", slow, "ms");
+
+    // dieselben Wege, die Regler und Screens gehen
+    Browse B(L);
+    int loads = 0;
+    B.on_load = [&](int, uint32_t) { loads++; };
+    B.reset(ix);
+    double now = 1000;
+    auto rowsof = [&] { return B.list() ? (int)B.list()->size() : -1; };
+    B.key(Browse::VIEW, 0, now); now += 1; B.key(Browse::PRESS, 1, now);
+    check(rowsof() > 0 && rowsof() < n, "vorgewählt ist die erste Playlist", rowsof());
+    now += 1; B.key(Browse::BACK, 0, now); now += 1; B.key(Browse::TURN, -1, now); now += 1; B.key(Browse::PRESS, 1, now);
+    check(rowsof() == n, "\"All tracks\" steht ganz oben und enthält alles", rowsof());
+    B.key(Browse::BACK, 0, now); B.tap(2, 0, now); B.key(Browse::PRESS, 1, now);
+    const auto own = *B.list();
+    const Node* pl = L.children(0).size() > 1 ? L.children(0)[1] : L.children(0)[0];
+    check(own == pl->tracks, "Playlist: zuerst in ihrer eigenen Reihenfolge", (double)own.size());
+    B.key(Browse::TURN, 3, now);
+    B.find("s", now); B.find("st", now); B.key(Browse::BAR, 0, now); B.key(Browse::TURN, 3, now); B.key(Browse::PRESS, 1, now); B.sort(Sort::BPM, now); B.sort(Sort::BPM, now); B.find("", now);
+    check(*B.list() == own && B.json({}).find("\"sel\":3") != std::string::npos, "nach der Suche wieder dieselbe Liste und Zeile");
+    FitRef r; r.deck = 1; r.key = camelot("8A"); r.bpm = 128;
+    now += 5; B.reference(r, now);
+    double w = 0;
+    B.key(Browse::BACK, 0, now); B.tap(0, 0, now); B.key(Browse::PRESS, 1, now);
+    w = worst([&] { B.fits(false, now); B.fits(true, now); });
+    int should = 0;
+    for (auto& [id, x] : L.tracks()) should += keys_fit(camelot(x.key), camelot("8A")) && x.bpm >= 128 / 1.06 - .005 && x.bpm <= 128 / .94 + .005;
+    check(rowsof() == should, "\"Fits\": genau die passenden", rowsof());
+    check(w < 40, "\"Fits\" an und aus, langsamster Fall", w, "ms");
+    r = {}; now += 5; B.reference(r, now);
+    check(rowsof() == should, "Deck hält an: die Liste bleibt");
+    B.fits(false, now); B.fits(true, now);
+    check(rowsof() == n, "nichts läuft: \"Fits\" filtert nicht und sagt es");
+    B.sort(Sort::TITLE, now); B.sort(Sort::TITLE, now); B.sort(Sort::ARTIST, now);
+    std::string last;
+    int jumps = 0;
+    for (; jumps < 400; jumps++) { B.key(Browse::JUMP, 1, now); const std::string j = B.json({}); const size_t s = j.find("\"sel\":"), k = j.find("\"rows\":"); const std::string at = j.substr(s, 9) + j.substr(k, 40); if (at == last) break; last = at; }
+    check(jumps > 0 && jumps < 80, "SHIFT + Drehen: von Buchstabe zu Buchstabe bis ans Ende, Schritte", jumps);
+    int slowly = 0, fast = 0;
+    B.sort(Sort::BPM, now);
+    auto pos = [&] { const std::string j = B.json({}); const int s = atoi(j.c_str() + j.find("\"sel\":") + 6), no = atoi(j.c_str() + j.find("\"no\":") + 5); return no - 1 + s; };
+    int p0 = pos();
+    for (int i = 0; i < 10; i++) { now += 0.2; B.key(Browse::TURN, 1, now); }
+    slowly = pos() - p0; p0 = pos(); now += 2;
+    for (int i = 0; i < 60; i++) { now += 1 / 60.; B.key(Browse::TURN, 1, now); }
+    fast = pos() - p0;
+    check(slowly == std::min(10, n - 1), "langsam drehen: eine Raste, eine Zeile", slowly);
+    if (n >= 1000) check(fast > 200, "eine Sekunde schnell drehen: Zeilen", fast);
+    check(loads == 0, "bei all dem wurde nichts geladen", loads);
+    now += 1; B.key(Browse::PRESS, 2, now);
+    check(loads == 1 && !B.open(now), "LOAD lädt einmal, die Library geht zu");
+}
+
 int main(int c, char** v)
 {
     setvbuf(stdout, nullptr, _IONBF, 0);
     std::string m = c > 1 ? v[1] : "kern";
-    // die Teile von "kern" gehen auch einzeln und dann nebeneinander: deck, zeit, tempo, klang, verbindung
+    // die Teile von "kern" gehen auch einzeln und dann nebeneinander: deck, zeit, tempo, klang, verbindung, suche
     if (m == "kern" || m == "deck") test_core();
     if (m == "kern" || m == "zeit") test_cpu();
     if (m == "kern" || m == "tempo") test_stretch();
     if (m == "kern" || m == "klang") test_fx();
     if (m == "kern" || m == "verbindung") test_link();
-    if (m == "kern" || m == "deck" || m == "zeit" || m == "tempo" || m == "klang" || m == "verbindung") ;
+    if (m == "kern" || m == "suche") test_search();
+    if (m == "kern" || m == "deck" || m == "zeit" || m == "tempo" || m == "klang" || m == "verbindung" || m == "suche") ;
+    else if (m == "library" && c > 2) test_library(v[2]);
     else if (m == "diagnose") test_diagnose();
     else if (m == "jog" && c > 3) test_jog(v[2], v[3]);
     else if (m == "belegung" && c > 2) test_mapping(v[2]);
