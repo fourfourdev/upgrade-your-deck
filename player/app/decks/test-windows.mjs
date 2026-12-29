@@ -1,12 +1,12 @@
 // Tries the deck windows without real screens: invented screens, windows that nobody can see or click, two demo tracks without sound.
-// Needs app\decks\build.ps1 first. Call: node test-windows.mjs [FOLDER FOR PICTURES]. The six parts run side by side, each with its own player
+// Needs app\decks\build.ps1 first. Call: node test-windows.mjs [FOLDER FOR PICTURES]. The seven parts run side by side, each with its own player
 import { spawn, execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync, readFileSync, rmSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { tmpdir } from 'node:os';
 const PART = process.env.UYD_PART;
-if (!PART) { const r = await Promise.all(['screens', 'lid', 'menu', 'faults', 'closing', 'laptop'].map(p => new Promise(ok => { let o = ''; const c = spawn(process.execPath, process.argv.slice(1), { env: { ...process.env, UYD_PART: p } }); c.stdout.on('data', d => o += d); c.stderr.on('data', d => o += d); c.on('exit', n => { console.log(`\n  ${p}\n${o}`); ok(n); }); }))); process.exit(r.some(Boolean) ? 1 : 0); }
+if (!PART) { const r = await Promise.all(['screens', 'lid', 'menu', 'faults', 'closing', 'laptop', 'library'].map(p => new Promise(ok => { let o = ''; const c = spawn(process.execPath, process.argv.slice(1), { env: { ...process.env, UYD_PART: p } }); c.stdout.on('data', d => o += d); c.stderr.on('data', d => o += d); c.on('exit', n => { console.log(`\n  ${p}\n${o}`); ok(n); }); }))); process.exit(r.some(Boolean) ? 1 : 0); }
 const HERE = dirname(fileURLToPath(import.meta.url)), APP = process.env.APP || join(HERE, '../../dist/deck-windows'), pics = process.argv[2], tmp = join(tmpdir(), 'uyd-windows-' + PART + process.pid), data = join(tmp, 'data'), PORT = 20000 + Math.floor(Math.random() * 20000), CDP = PORT + 1, U = `http://127.0.0.1:${PORT}`;
 const wait = ms => new Promise(r => setTimeout(r, ms)); mkdirSync(data, { recursive: true }); if (pics) mkdirSync(pics, { recursive: true });
 let bad = 0; const check = (ok, t, x = '') => { console.log(`  [${ok ? ' OK ' : 'FAIL'}] ${t}${x !== '' ? ': ' + x : ''}`); if (!ok) bad++; };
@@ -56,6 +56,19 @@ try {
   const choose = async (no, role) => { a = await page('deck='); await press(a, 'menu'); await press(a, 'screens'); const q = await page('panel.html'); await wait(500); await q.js(`document.querySelector('[data-id="${no}"][data-role="${role}"]').click()`); await q.js("document.querySelector('[data-do=use]').click()"); await wait(3500); return windows(); };
   w = await choose(2, 3); check(w.length === 1 && has(w, 'Both decks', '1920,0,1024,600', 'top'), 'change screens: both sides on one screen', text(w)); w = await choose(1, 3); check(w.length === 1 && has(w, 'Both decks', '192,134,1536,864', 'frame'), 'change screens: a normal window on the laptop, not in front of everything', text(w));
   await screens(LAP); w = windows(); check(w.length === 1 && has(w, 'Both decks', '192,134,1536,864', 'frame'), 'screens unplugged: the window on the laptop stays', text(w));
+  } else if (PART === 'library') {
+  // Esc closes the search, then the library, and only then opens the menu. The handle never covers the scroll bar of the library
+  const key = async (p, key, more = {}) => { const text = key.length === 1 ? key : undefined, windowsVirtualKeyCode = key === 'Escape' ? 27 : key.toUpperCase().charCodeAt(0); await p.send('Input.dispatchKeyEvent', { type: 'keyDown', key, text, windowsVirtualKeyCode, ...more }); if (!more.autoRepeat) await p.send('Input.dispatchKeyEvent', { type: 'keyUp', key, windowsVirtualKeyCode }); await wait(700); };
+  const now = p => p.js(`[lib ? 'library' : 'decks', sOpen || SQ.value ? 'search' : '', lib && SRC.library().kind === 'tracks' ? 'list' : '', ${S}.querySelector('.menu') ? 'menu' : ''].filter(Boolean).join(' ')`), edge = p => p.js(`(e => e ? e.id === 'deck-menu' ? 'handle' : e.closest('.lib') ? 'library' : 'deck' : 'nothing')(document.elementFromPoint(innerWidth - 8, innerHeight * .32 + 30))`), browse = async () => (await fetch(U + '/browse')).json();
+  const until = async f => { for (let i = 0; i < 40; i++) { if (await f()) return true; await wait(150); } return false; }, opened = p => until(async () => (await now(p)).includes('search'));
+  check(await edge(a) === 'handle', 'library closed: the handle is at the right edge', await edge(a)); await key(a, '/'); check(await opened(a), '"/" opens library and search', await now(a));
+  check(await edge(a) === 'library' && await edge(b) !== 'handle' === (await now(b)).includes('library'), 'library open: no handle on top of it', `${await edge(a)}, other deck ${await edge(b)}`); await a.shot('10-library.png');
+  for (const c of 'demo') await key(a, c); check(await until(async () => (await browse()).q === 'demo') && (await browse()).count > 0, 'typing searches', `${(await browse()).q}, ${(await browse()).count} found`);
+  await screens(LAP, L); const note = await a.js(`${S}.querySelector('.note')?.textContent || ''`); check(note.includes('right screen is gone') && (await now(a)).includes('search'), 'screen unplugged while searching: message, the search stays', await now(a)); await a.shot('11-library-note.png'); await screens(LAP, L, R);
+  await key(a, 'Escape'); let v = await now(a); check(await until(async () => !(await browse()).q) && v.startsWith('library') && !/search|menu/.test(v), 'first Esc: only the search closes', v);
+  let n = 0; while ((await now(a)).startsWith('library') && n < 4) { await key(a, 'Escape'); n++; } v = await now(a); check(v === 'decks' && n > 0 && n < 4, 'Esc again: the library closes, the menu stays away', `${v}, ${n} times`); check(await edge(a) === 'handle', 'the handle is back', await edge(a));
+  await key(a, 'Escape'); v = await now(a); check(v === 'decks menu', 'only now Esc opens the menu', v); await key(a, '/'); check(await now(a) === 'decks menu', 'menu open: no key reaches the decks', await now(a)); await key(a, 'Escape'); check(await now(a) === 'decks', 'Esc closes the menu', await now(a));
+  await key(a, '/'); await opened(a); await a.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', windowsVirtualKeyCode: 27 }); for (let i = 0; i < 6; i++) await key(a, 'Escape', { autoRepeat: true }); check(!(await now(a)).includes('menu'), 'Esc held down never ends in the menu', await now(a)); check((await status()).playing === 2, 'the music goes on');
   } else if (PART === 'faults') {
   // the page of one deck fails, then the whole browser part
   await a.send('Page.enable'); a.send('Page.crash'); await wait(5000); pages.clear(); a = await page('deck=1'); check(await a.js("!!document.querySelector('#deck-menu') && typeof D === 'object'"), 'page crashed: loads again by itself'); check((await status()).playing === 2, 'the music goes on');

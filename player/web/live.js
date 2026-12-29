@@ -115,7 +115,7 @@ SRC = {
     const d = libData || { wait: true }, menu = d.title === 'SOURCE', tree = d.focus !== 'list', first = !tree && d.rows && d.rows[0] && d.rows[0].no ? d.rows[0].no - 1 : 0, fresh = libSeen !== d; libSeen = d;
     if (fresh || !d._rows) d._rows = (d.rows || []).map(rowOf);
     const items = tree ? (d.tree || []).map(e => ({ name: e.name, level: e.level, sub: e.n, icon: menu ? IC[e.name] : e.all ? 'all' : e.pl ? 'list' : 'folder' })) : null;
-    return { kind: tree ? 'dirs' : 'tracks', title: menu ? 'Sources' : tree && d.title === 'PLAYLIST' ? 'USB1' : d.title || '', root: menu, rev: d.rev ?? 0, count: tree ? items.length : d.count || 0, of: d.of || 0, abs: first + Math.max(0, (tree ? d.tree_sel : d.sel) ?? 0), first, fresh, rows: tree ? null : d._rows, items, peek: tree ? d._rows : null,
+    return { kind: tree ? 'dirs' : 'tracks', title: menu ? 'Sources' : tree && d.title === 'PLAYLIST' ? 'USB1' : d.title || '', root: menu, top: menu || tree && d.title === 'PLAYLIST', rev: d.rev ?? 0, count: tree ? items.length : d.count || 0, of: d.of || 0, abs: first + Math.max(0, (tree ? d.tree_sel : d.sel) ?? 0), first, fresh, rows: tree ? null : d._rows, items, peek: tree ? d._rows : null,
       q: d.q || '', sort: d.sort || 'order', down: !!d.down, bar: d.bar || null, all: !!d.all, dates: !!d.dates, fits: d.fits || {}, msg: d.msg, note: d.wait ? 'Reading list …' : tree && !items.length ? 'No entries' : '' };
   },
   // Maus oder Touch: Ordner und Playlists öffnen sofort. Ein Track zeigt erst seine Load-Knöpfe, noch einmal tippen lädt auf das Deck dieser Seite. Geteilt sagen die Knöpfe, wohin

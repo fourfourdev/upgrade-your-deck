@@ -8,10 +8,10 @@
     :host{all:initial;position:fixed;inset:0;z-index:2147483000;pointer-events:none;--k:1;font-family:"Segoe UI",system-ui,sans-serif;color:#fff}
     button{all:unset;box-sizing:border-box;cursor:pointer;pointer-events:auto;-webkit-tap-highlight-color:transparent}
     button:focus-visible{outline:calc(3px*var(--k)) solid #4aa3ff;outline-offset:calc(2px*var(--k))}
-    .handle{position:absolute;right:0;top:32%;width:calc(52px*var(--k));height:calc(92px*var(--k));display:grid;place-items:center end}
+    .handle{position:absolute;right:0;top:32%;width:calc(52px*var(--k));height:calc(92px*var(--k));display:var(--handle,grid);place-items:center end}
     .handle i{display:grid;place-content:center;gap:calc(5px*var(--k));width:calc(24px*var(--k));height:calc(60px*var(--k));background:rgb(18 20 26/.86);border-radius:calc(9px*var(--k)) 0 0 calc(9px*var(--k));box-shadow:0 0 0 1px rgb(255 255 255/.22)}
     .handle b{width:calc(5px*var(--k));height:calc(5px*var(--k));border-radius:9px;background:#fff}.handle:hover i{background:#2b303c}
-    .hint{position:absolute;right:calc(34px*var(--k));top:calc(32% + 24px*var(--k));padding:calc(9px*var(--k)) calc(16px*var(--k));background:#fff;color:#0b0b0b;border-radius:calc(9px*var(--k));font-size:calc(20px*var(--k));font-weight:600;white-space:nowrap}
+    .hint{display:var(--handle,block);position:absolute;right:calc(34px*var(--k));top:calc(32% + 24px*var(--k));padding:calc(9px*var(--k)) calc(16px*var(--k));background:#fff;color:#0b0b0b;border-radius:calc(9px*var(--k));font-size:calc(20px*var(--k));font-weight:600;white-space:nowrap}
     .veil{position:absolute;inset:0;background:rgb(0 0 0/.72);pointer-events:auto;display:grid;place-items:center}
     .menu{width:calc(560px*var(--k));display:grid;gap:calc(10px*var(--k))}
     h2{margin:0 0 calc(6px*var(--k));font-size:calc(30px*var(--k));font-weight:700;line-height:1.2;text-align:center}
@@ -44,11 +44,13 @@
   const fit = () => root?.host.style.setProperty('--k', Math.max(.55, Math.min(innerWidth / 1024, innerHeight / 600)));
   function start() {
     const el = document.createElement('div'); el.id = 'deck-menu'; root = el.attachShadow({ mode: 'open' }); root.innerHTML = `<style>${css}</style><div></div>`; box = root.lastChild; document.documentElement.append(el);
+    const st = document.createElement('style'); st.textContent = 'html.libopen #deck-menu{--handle:none}'; document.head.append(st);      // the open library has its scroll bar at the right edge, the handle would cover it
     root.addEventListener('click', e => { e.stopPropagation(); const b = e.composedPath().find(x => x.dataset?.do); if (b) act(b.dataset.do); else if (open && !ask && e.composedPath().every(x => !x.classList?.contains('menu'))) menu(false); });
     el.addEventListener('wheel', e => e.stopPropagation());
     addEventListener('resize', fit); fit(); draw(); send('ready');
   }
-  // before the page sees the key: while the menu is open, no other key reaches the decks
-  addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopImmediatePropagation(); menu(!open); } else if (e.key === 'F11') { e.preventDefault(); send('full'); } else if (open) e.stopImmediatePropagation(); }, true);
+  // Before the page sees the key: while the menu is open, no other key reaches the decks. With the menu closed the page gets Esc first, it closes the search and then the library.
+  // Only an Esc the page had no use for (it did not call preventDefault) opens the menu. A key that is held down never does
+  addEventListener('keydown', e => { if (e.key === 'Escape') { if (open) { e.stopImmediatePropagation(); if (!e.repeat) menu(false); } else if (!e.repeat) setTimeout(() => { if (!e.defaultPrevented && !open) menu(true); }); } else if (e.key === 'F11') { e.preventDefault(); send('full'); } else if (open) e.stopImmediatePropagation(); }, true);
   if (document.readyState === 'loading') addEventListener('DOMContentLoaded', start); else start();
 })();

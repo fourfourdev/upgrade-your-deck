@@ -155,7 +155,7 @@ addEventListener('pointerup', e => libUp(e)); addEventListener('pointercancel', 
 let wheelT = 0; function libWheel(e) { motion = null; libTop += (e.deltaMode ? e.deltaY * 3 : e.deltaY / 40); scrollTo(e.deltaMode || Math.abs(e.deltaY) >= 40 ? Math.round(libTop) : libTop); clearTimeout(wheelT); wheelT = setTimeout(() => lib && settle(), 150); }
 
 // ---------- Tastatur am Rechner ----------
-// Lostippen sucht. Pfeile wählen, Enter öffnet oder zeigt die Load-Knöpfe, erst danach lädt eine Ziffer. Esc geht einen Schritt zurück
+// Lostippen sucht. Pfeile wählen, Enter öffnet oder zeigt die Load-Knöpfe, erst danach lädt eine Ziffer. Esc geht einen Schritt zurück: Suche, Liste, Übersicht, dann ist die Library zu
 function libKeys(e) {
   const m = SRC.library(), typing = document.activeElement === SQ, k = e.key, go = no => { if (m.count) { libTap = -1; send({ kind: 'tap', val: clamp(0, m.count - 1, no), id: 0 }); } };
   if (e.ctrlKey && k.toLowerCase() === 'f') { e.preventDefault(); return openSearch(false); } if (e.ctrlKey || e.altKey && k.length > 1 || e.metaKey) return;
@@ -166,7 +166,7 @@ function libKeys(e) {
   else if (k === 'Enter') {
     e.preventDefault(); if (e.repeat) return; sKb = false; if (m.bar) return send({ kind: 'bar' });
     if (typing) { SQ.blur(); if (!SQ.value) sOpen = false; return drawLib(); } if (m.kind === 'dirs') return SRC.open(m.abs); if (m.count) { const x = rowAt(m, m.abs); libTap = libTap === m.abs ? -1 : m.abs; libTapId = x ? x.id : 0; drawLib(); }
-  } else if (k === 'Escape') { e.preventDefault(); if (libTap >= 0) { libTap = -1; drawLib(); } else if (m.bar) send({ kind: 'bar' }); else if (sOpen || m.q) closeSearch(); else SRC.back(); }
+  } else if (k === 'Escape') { e.preventDefault(); if (libTap >= 0) { libTap = -1; drawLib(); } else if (m.bar) send({ kind: 'bar' }); else if (sOpen || m.q) closeSearch(); else if (m.top) { if (!e.repeat) SRC.title(act); } else SRC.back(); }
   else if (!typing && libTap >= 0 && /^[1-4]$/.test(k)) { const x = rowAt(m, libTap); if (x && !e.repeat) SRC.load(x.id, +k - 1); }
   else if (!typing && k.length === 1 && k !== ' ') { if (k === '/') e.preventDefault(); openSearch(false); }      // das Zeichen landet gleich im Suchfeld
 }

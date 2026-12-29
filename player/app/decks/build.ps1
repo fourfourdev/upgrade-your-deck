@@ -6,7 +6,7 @@ if (-not (Test-Path $Exe)) { Write-Host '  player.exe is missing. Run build.ps1 
 & "$PSScriptRoot\test-plan.ps1" | Select-String 'FAIL|All cases' | ForEach-Object { Write-Host $_ }; if ($LASTEXITCODE) { exit 1 }
 New-Item -ItemType Directory -Force "$Out\web", "$Out\app\ui\fonts", "$Out\app\decks", "$Out\controllers" | Out-Null
 Copy-Item $Exe "$Out\player.exe" -Force; Copy-Item "$dir\VERSION" $Out -Force
-foreach ($f in 'index.html', 'kern.js', 'live.js', 'ui.css') { Copy-Item "$dir\web\$f" "$Out\web" -Force }; Copy-Item "$dir\controllers\*.txt" "$Out\controllers" -Force
+foreach ($f in 'index.html', 'kern.js', 'library.js', 'live.js', 'ui.css', 'library.css') { Copy-Item "$dir\web\$f" "$Out\web" -Force }; Copy-Item "$dir\controllers\*.txt" "$Out\controllers" -Force
 Copy-Item "$dir\app\ui\look.css" "$Out\app\ui" -Force; Copy-Item "$dir\app\ui\fonts\*" "$Out\app\ui\fonts" -Force
 foreach ($f in 'menu.js', 'panel.html', 'panel.css', 'panel.js') { Copy-Item "$PSScriptRoot\$f" "$Out\app\decks" -Force }
 Copy-Item "$dir\third_party\webview2\*.dll" $Out -Force

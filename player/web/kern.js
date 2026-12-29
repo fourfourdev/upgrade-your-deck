@@ -97,7 +97,7 @@ const parts = {
   loop: `<div class="loopbox">${LOOP}</div>`, bpm: `<div class="cell bpm num"><span class="lab"><span class="tag">Master</span>BPM</span><span class="bv"></span></div>` };
 let EL = [], AL = 0;      // AL: Höhe des Streifens mit Störungen; so viel gibt die Waveform ab, verdeckt wird nichts
 function build() {
-  const typing = document.activeElement === SQ, s = $('#screen'), np = nophase(), two = view === 'dual', show = SRC.decks(); s.className = [two ? 'duo dual' : view, np ? 'nophase' : '', lib ? 'libopen' : ''].join(' ');
+  const typing = document.activeElement === SQ, s = $('#screen'), np = nophase(), two = view === 'dual', show = SRC.decks(); s.className = [two ? 'duo dual' : view, np ? 'nophase' : '', lib ? 'libopen' : ''].join(' '); document.documentElement.classList.toggle('libopen', !!lib);
   const head = 'open" role="button" tabindex="0" aria-label="Open library"', wav = '<div class="wave"><canvas></canvas><div class="msg"></div></div>', ov = '<div class="over"><canvas></canvas></div>', no = i => `<div class="no num">${FLOW}<span>${i + 1}</span></div>`, cl = i => view === 'solo' || acts.includes(i) ? ' act' : '';
   const syn = np ? '' : two ? `<div class="sync two">${show.map(i => `<div class="${i === MASTER ? 'm' : ''}"><b>${i === MASTER ? 'Master' : 'Deck'} ${i + 1}</b><div><canvas data-i="${i}"></canvas></div></div>`).join('')}</div>` : '<div class="sync"><canvas></canvas></div>';
   const deck = {
