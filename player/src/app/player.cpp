@@ -284,37 +284,53 @@ void Player::run_load(const Job& j)
 }
 
 // ---- Bedienung ----
+static double fader_tempo(float f, int range)
+{
+    double p = (f - 0.5) * 2 * RANGE[range];
+    if (fabs(f - 0.5) < 0.0015) p = 0;                      // die Raste in der Mitte trifft nie ganz genau
+    return 1 + floor(p * 100 + 0.5) / 100 / 100;            // Schritte von 0,01 % wie in der Anzeige: gleich angezeigt heißt gleich schnell
+}
 void Player::set_tempo(int d, float f)
 {
     std::lock_guard<std::mutex> l(mx);
-    view_[d].fader = f;
+    DeckView& v = view_[d];
     SyncState& s = sync_[d];
-    double p = (f - 0.5) * 2 * RANGE[view_[d].range];
-    if (fabs(f - 0.5) < 0.0015) p = 0;                      // die Raste in der Mitte trifft nie ganz genau
-    p = floor(p * 100 + 0.5) / 100;                         // Schritte von 0,01 % wie in der Anzeige: gleich angezeigt heißt gleich schnell
-    double want = 1 + p / 100, now = deck[d]->tempo;
-    if (s.on && master_ != d) { s.last_f = want; return; }
-    if (s.pick && fabs(want - now) > 0.0003 && (s.last_f - now) * (want - now) > 0) { s.last_f = want; return; }
+    float from = v.fader;                                   // wo der Fader vorher stand
+    int& last = fader_of_[d & 1];                           // Deck 1 und 3 teilen sich einen Fader, 2 und 4 auch
+    const bool fresh = s.fresh;
+    bool moved = fresh;
+    if (last >= 0 && last != d && !fresh && fabs(f - view_[last].fader) <= fabs(f - from)) { from = view_[last].fader; moved = true; }
+    if (moved && deck[d]->playing) s.pick = true;           // verstellt, ohne dass dieses Deck es mitbekam: ein laufendes springt nicht
+    last = d;
+    s.fresh = false;
+    v.fader = f;
+    take_fader(d, from, fresh);
+}
+void Player::take_fader(int d, float from, bool fresh)      // unter mx
+{
+    DeckView& v = view_[d];
+    SyncState& s = sync_[d];
+    if (s.on && master_ != d) { s.pick = true; return; }    // SYNC bestimmt das Tempo
+    const double was = fader_tempo(from, v.range), want = fader_tempo(v.fader, v.range), now = deck[d]->tempo;
+    if (s.pick && fabs(want - now) > 0.0003 && (fresh || (was - now) * (want - now) > 0)) return;
     s.pick = false;
     deck[d]->tempo = want;
+}
+void Player::faders_unknown()
+{
+    std::lock_guard<std::mutex> l(mx);
+    for (auto& s : sync_) s.fresh = true;
 }
 // Stellt SYNC ein Tempo außerhalb des Bereichs ein, wächst der Bereich mit; sonst käme der Fader später nicht mehr heran
 static void fit_range(DeckView& v, double tempo) { while (v.range < 3 && fabs(tempo - 1) * 100 > RANGE[v.range] + 0.005) v.range++; }
 void Player::next_range(int d)
 {
-    float f;
-    {
-        std::lock_guard<std::mutex> l(mx);
-        DeckView& v = view_[d];
-        SyncState& s = sync_[d];
-        v.range = (v.range + 1) % 4;
-        f = v.fader;
-        if ((s.on && master_ != d) || s.pick) {             // das Tempo kommt von SYNC: der Fader muss es weiter erreichen können
-            fit_range(v, deck[d]->tempo);
-            s.last_f = 1 + (f - 0.5) * 2 * RANGE[v.range] / 100;
-        }
-    }
-    set_tempo(d, f);
+    std::lock_guard<std::mutex> l(mx);
+    DeckView& v = view_[d];
+    SyncState& s = sync_[d];
+    v.range = (v.range + 1) % 4;
+    if ((s.on && master_ != d) || s.pick) fit_range(v, deck[d]->tempo);         // das Tempo kommt nicht vom Fader: er muss es weiter erreichen können
+    take_fader(d, v.fader, false);
 }
 void Player::reset_tempo(int d)
 {
@@ -322,7 +338,6 @@ void Player::reset_tempo(int d)
     SyncState& s = sync_[d];
     if (master_ != d) sync_on_[d] = s.on = false;                         // sonst zöge SYNC das Tempo sofort zurück
     s.pick = true;
-    s.last_f = 1 + (view_[d].fader - 0.5) * 2 * RANGE[view_[d].range] / 100;
     deck[d]->tempo = 1;
 }
 void Player::hot(int d, int pad, bool down, bool shift)
@@ -376,7 +391,7 @@ void Player::sync(int d)
     sync_on_[d] = s.on;
     s.align = s.on && deck[d]->playing;
     s.off = 0;
-    if (!s.on) { s.pick = true; s.last_f = 1 + (view_[d].fader - 0.5) * 2 * RANGE[view_[d].range] / 100; }
+    if (!s.on) s.pick = true;
 }
 
 void Player::key_sync(int d)
@@ -454,6 +469,7 @@ void Player::run_sync(double now)
             }
         } else if (k.scratching) s.moved = true;
         k.tempo = r;
+        s.pick = true;                          // auch wenn dieses Deck gleich selbst Master wird: der Fader steht woanders
         fit_range(view_[d], r);
     }
 }

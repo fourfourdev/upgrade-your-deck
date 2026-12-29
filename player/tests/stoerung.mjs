@@ -1,5 +1,5 @@
 // Prüft Störungen im laufenden Betrieb ohne DDJ: Controller und Stick ab und an, kaputte Daten, fremde Anfragen, Klicks während eines Umbaus.
-// Aufruf: node stoerung.mjs STICK_A STICK_B ARBEITSORDNER [TEIL ...], Sticks aus make_stick.py   Teile: controller library klicks restzeit backspin stick hotcues kaputt server
+// Aufruf: node stoerung.mjs STICK_A STICK_B ARBEITSORDNER [TEIL ...], Sticks aus make_stick.py   Teile: controller library klicks restzeit backspin stick hotcues kaputt tempo server
 // Die beiden Sticks dürfen dieselben Track-Nummern und Pfade haben. Sie werden nur gelesen, geschrieben wird höchstens auf Kopien. STICK_K = Stick mit kaputten Zeichen. Mit WEB und PLAYER prüft man einen anderen Stand. PORT_PLUS verschiebt die Ports, damit zwei Prüfungen nebeneinander laufen.
 import { spawn } from 'node:child_process';
 import { mkdirSync, writeFileSync, truncateSync, readdirSync, rmSync, symlinkSync, existsSync, readFileSync, cpSync } from 'node:fs';
@@ -206,6 +206,60 @@ const TEILE = {
       for (const n of [1, 2, 3]) { await r.list(); await wait(300); await r.midi(...Array(12).fill('b6407f'), ...Array(n).fill('b64001')); const b = await r.browse(); await r.midi('96467f'); const s = await until(async () => { const s = await r.state(); return s.loading[0]?.err && s; }, 4000); check(s && !r.gone && s.decks[1].playing, `Track ${n + 1} lädt nicht, sagt warum, Deck 2 spielt weiter`, r.gone ? 'Player beendet, Code ' + r.code : `${JSON.stringify(b.rows[n]?.title)}: ${s?.loading[0]?.err}`); if (r.gone) return; await wait(800); }
       await r.list(); await wait(300); await r.midi(...Array(12).fill('b6407f'), ...Array(4).fill('b64001'), '96467f'); const s = await until(async () => { const s = await r.state(); return alertOf(s) && s; }, 5000); check(s && /incomplete/.test(alertOf(s)), 'abgeschnittene Datei: Meldung', s ? alertOf(s) : 'keine');
       await wait(800); await r.list(); await r.midi(...Array(12).fill('b6407f'), '96467f'); check(await until(async () => { const s = await r.state(); return s.decks[0].title === 'Kaputt 01' && !alertOf(s); }, 4000), 'nächster Track: Meldung weg');
+    } finally { await r.stop(); }
+  },
+  // Tempofader: Was SYNC, ein neuer Anschluss oder der Deckwechsel verstellt hat, übernimmt der Fader erst, wenn er dort vorbeikommt
+  async tempo() {
+    const r = new Rig('tempo', 18810); r.plug(A); await r.start();
+    const R = { 6: 6, 10: 10, 16: 16, WIDE: 100 }, tol = .02;
+    const cc = (d, p, b) => { const f = .5 + p / 2 / b, w = Math.max(0, Math.min(16383, Math.round(f >= .5 ? 8192 + (f - .5) * 16382 : f * 16384))), h = x => x.toString(16).padStart(2, '0'); return `b${d}00${h(w >> 7)}b${d}20${h(w & 127)}`; };
+    const pct = async d => (await r.state()).decks_usb[d].pct, near = (a, b) => Math.abs(a - b) < tol;
+    const fader = async (d, p, b) => { await r.midi(cc(d, p, b)); await wait(70); return pct(d); };
+    const slide = async (d, from, to, b, n = 12) => { for (let i = 1; i <= n; i++) await r.midi(cc(d, from + (to - from) * i / n, b)); await wait(70); return pct(d); };
+    const range = async (d, name) => { for (let i = 0; i < 4 && (await r.state()).decks_usb[d].range !== name; i++) { await r.midi(`9${d}607f`); await wait(60); } return (await r.state()).decks_usb[d].range === name; };
+    const play = async (d, on) => { if ((await r.state()).decks[d].playing !== on) await r.midi(`9${d}0b7f`); return until(async () => (await r.state()).decks[d].playing === on, 2000); };
+    const sync = async (d, on) => { if ((await r.state()).decks_usb[d].sync !== on) await r.midi(`9${d}587f`); return until(async () => (await r.state()).decks_usb[d].sync === on, 2000); };
+    // beide Decks frei, in der Mitte, Deck 1 ist Master und beide laufen vom Anfang
+    const frisch = async name => {
+      for (const d of [0, 1]) { await sync(d, false); await play(d, false); await range(d, name); await slide(d, -R[name], R[name], R[name], 40); await fader(d, 0, R[name]); await r.midi(`9${d}5e7f`); }
+      await play(0, true); await until(async () => (await r.state()).master === 0, 2000); await play(1, true);
+      const s = await r.state(); return s.master === 0 && [0, 1].every(d => s.decks_usb[d].range === name && s.decks_usb[d].pct === 0 && s.decks[d].playing);
+    };
+    try {
+      await until(async () => (await r.state()).connected); await r.midi('b0137f', 'b1137f', 'b0337f', 'b1337f'); await r.load(0, 0); await r.load(1, 0);
+      let s = await r.state(); check(s.decks[0].track && s.decks[0].track === s.decks[1].track, 'derselbe Track auf beiden Decks', s.decks[0].title);
+      for (const [name, b] of Object.entries(R)) for (const dir of [1, -1]) {
+        const wo = `Bereich ${name}, Fader ${dir > 0 ? 'unten' : 'oben'}`, t = +(dir * b * .25).toFixed(2), q = dir * b * .95;
+        check(await frisch(name), `${wo}: Ausgangslage`);
+        // ohne SYNC folgt das Tempo dem Fader sofort, auch bei großen Schritten
+        const n1 = await fader(1, q, b), n2 = await fader(1, -q, b), n3 = await fader(1, q, b); check(near(n1, q) && near(n2, -q) && near(n3, q), `${wo}: ohne SYNC sofort`, `${n1} / ${n2} / ${n3} %`);
+        // SYNC auf Deck 2, dann hört Deck 1 auf: Deck 2 wird selbst Master
+        await fader(0, t, b); await sync(1, true); await until(async () => near(await pct(1), t), 2000); const v0 = await pct(1); await play(0, false); s = await until(async () => { const s = await r.state(); return s.master === 1 && s; }, 2000);
+        check(near(v0, t) && s && s.decks_usb[1].sync, `${wo}: Deck 2 steht über SYNC auf ${t} % und ist jetzt Master`, v0);
+        const a1 = await fader(1, q * .97, b), a2 = await slide(1, q * .97, t + dir * b * .03, b); check(near(a1, t) && near(a2, t), `${wo}: Fader bewegt, Tempo bleibt`, `${t} -> ${a1} / ${a2} %`);
+        const z = t - dir * b * .1, a3 = await slide(1, t + dir * b * .03, z, b), a4 = await fader(1, q * .5, b); check(near(a3, z) && near(a4, q * .5), `${wo}: am Tempo vorbei greift er und folgt wieder sofort`, `${a3} / ${a4} %`);
+        // Kabel ab, Fader verschoben, Kabel wieder dran: die Startmeldung meldet die neue Stellung
+        const vor = await pct(1); await r.post('/sim', { controller: 'out' }); await until(async () => !(await r.state()).ddj, 6000); await r.post('/sim', { controller: 'in' }); await until(async () => (await r.state()).ddj, 6000);
+        const c1 = await fader(1, q, b), c2 = await fader(1, q * .9, b); check((await r.state()).decks[1].playing && near(c1, vor) && near(c2, vor), `${wo}: neu verbunden, Fader steht woanders, Tempo bleibt`, `${vor} -> ${c1} / ${c2} %`);
+        const c3 = await slide(1, q * .9, -q, b); check(near(c3, -q), `${wo}: danach am Tempo vorbei, er greift`, c3);
+        const d1 = await fader(0, -t, b); check(!(await r.state()).decks[0].playing && near(d1, -t), `${wo}: das stehende Deck übernimmt die Stellung sofort`, d1);
+      }
+      const b = 10; await frisch('10');
+      // neu verbunden, ohne dass jemand den Fader bewegt hat
+      await fader(0, 3, b); await r.post('/sim', { controller: 'out' }); await until(async () => !(await r.state()).ddj, 6000); await r.post('/sim', { controller: 'in' }); await until(async () => (await r.state()).ddj, 6000);
+      const e1 = await fader(0, 3, b), e2 = await fader(0, 7, b); check(near(e1, 3) && near(e2, 7), 'neu verbunden, Fader unverändert: er folgt sofort', `${e1} / ${e2} %`);
+      // MASTER-Taste, während beide laufen
+      await frisch('10'); await fader(1, 9, b); await fader(0, 2, b); await sync(1, true); await until(async () => near(await pct(1), 2), 2000); await r.midi('915c7f'); s = await until(async () => { const s = await r.state(); return s.master === 1 && s; }, 2000); const m1 = await fader(1, 8.8, b); check(s && near(m1, 2), 'MASTER gedrückt auf dem Deck mit SYNC: Tempo bleibt', m1);
+      await r.midi('91607f'); await wait(80); s = await r.state(); check(near(s.decks_usb[1].pct, 2), 'Bereich gewechselt, solange der Fader wartet: Tempo bleibt', `${s.decks_usb[1].pct} %, Bereich ${s.decks_usb[1].range}`);
+      // SYNC an und aus auf dem Master selbst verstellt nichts, also darf der Fader auch nicht hängen
+      await frisch('10'); for (const [von, nach] of [[3.33, 6], [3.33, 1], [-4.44, -7], [-4.44, -1]]) { await fader(0, von, b); await sync(0, true); await sync(0, false); const x = await fader(0, nach, b); check(near(x, nach), `SYNC an und aus auf dem Master: Fader folgt weiter, ${von} -> ${nach}`, x); }
+      // Deck 1 und 3 teilen sich einen Fader. Er wurde für Deck 3 bewegt, Deck 1 lief so lange weiter
+      const links = k => r.post('/sim', { hid: Buffer.from([0, 0x20, 0, 0, k === 2 ? 0xD9 : 0xC9, ...Array(59).fill(0)]).toString('hex') });
+      await range(2, '10');
+      for (const dir of [1, -1]) {
+        await frisch('10'); await fader(0, dir * 2, b); await links(2); await wait(60); const f1 = await slide(2, dir * 2, dir * 8, b), f2 = await pct(0); await links(0); await wait(60);
+        const f3 = await fader(0, dir * 7.8, b), f4 = await slide(0, dir * 7.8, dir * 3, b), f5 = await slide(0, dir * 3, dir * 1, b); check(near(f1, dir * 8) && near(f2, dir * 2) && near(f3, dir * 2) && near(f4, dir * 2) && near(f5, dir), `Fader für Deck 3 bewegt, zurück auf Deck 1: ${dir > 0 ? 'plus' : 'minus'}`, `${f2} -> ${f3} / ${f4} / ${f5} %`);
+      }
     } finally { await r.stop(); }
   },
   // Der lokale Server: nur die eigene Seite, und keine Anfrage beendet den Player

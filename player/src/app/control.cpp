@@ -8,6 +8,7 @@ int color_fx_index(int type) { for (int i = 0; i < 6; i++) if (FX[i] == type) re
 void Control::use(const Mapping* m)
 {
     m_ = m;
+    p_.faders_unknown();
     for (auto& a : pos_) for (float& x : a) x = 0.5f;
     for (int d = 0; d < DECKS; d++) pos_[(int)Act::FADER][d] = p_.mix.par.fader[d];
     pos_[(int)Act::MASTER_LEVEL][0] = p_.mix.par.master; pos_[(int)Act::HP_LEVEL][0] = p_.mix.par.hp_level; pos_[(int)Act::HP_MIX][0] = p_.mix.par.hp_mix;

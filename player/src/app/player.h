@@ -26,9 +26,10 @@ struct DeckView {                               // was die Bedienseite über ein
 };
 struct SyncState {
     bool on = false;
-    bool pick = false;                          // nach SYNC: der Fader greift erst wieder, wenn er am Tempo vorbeikommt
+    bool pick = false;                          // das Tempo kam nicht vom Fader: er greift erst wieder, wenn er daran vorbeikommt
+    bool fresh = true;                          // seit dem Verbinden hat der Fader seine Stellung noch nicht gemeldet
     bool align = false, moved = false, was_playing = false;
-    double off = 0, quiet = 0, last_f = 0;      // gewollter Abstand zum Schlag des Masters (in Schlägen)
+    double off = 0, quiet = 0;                  // gewollter Abstand zum Schlag des Masters (in Schlägen)
 };
 struct Loading { bool on = false; std::string title, err; double t = 0; };
 
@@ -45,6 +46,7 @@ public:
     // ---- Bedienung ----
     void load(int d, uint32_t id);
     void set_tempo(int d, float fader);
+    void faders_unknown();                      // Controller neu verbunden: die Tempofader können inzwischen woanders stehen
     void next_range(int d);
     void reset_tempo(int d);                    // auf 0 %; der Fader greift erst wieder, wenn er dort vorbeikommt
     void hot(int d, int pad, bool down, bool shift);
@@ -122,6 +124,8 @@ private:
     DeckView view_[DECKS];
     Loading loading_[DECKS];
     SyncState sync_[DECKS];
+    int fader_of_[2] = {-1, -1};                // Deck, für das der linke und der rechte Tempofader zuletzt galten
+    void take_fader(int d, float from, bool fresh);
     HotCues hots_;
     struct HotEdit { int d, pad, gen; double t; };
     std::mutex files_;                          // Analysedateien: nicht lesen, während eine getauscht wird
